@@ -14,6 +14,14 @@ export type ChangelogVersion = {
 
 export const CHANGELOG: ChangelogVersion[] = [
   {
+    version: '1.3.0',
+    date: '2026-12-09',
+    changes: [
+      { type: 'new', en: 'Notifications — get notified when someone records points, cancels points or assigns/completes a task for you', he: 'התראות — קבלו התראה כשמישהו רושם עבורכם נקודות, מבטל נקודות או מקצה/משלים עבורכם משימה' },
+      { type: 'new', en: 'Whoever performed the action gets a confirmation showing exactly what was sent', he: 'מי שביצע את הפעולה מקבל אישור עם הנוסח המדויק של ההתראה שנשלחה' },
+    ],
+  },
+  {
     version: '1.2.0',
     date: '2026-03-20',
     changes: [

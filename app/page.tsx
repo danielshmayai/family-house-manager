@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import IconDisplay from '@/components/IconDisplay'
 import LanguageToggle from '@/components/LanguageToggle'
 import WhatsNewModal from '@/components/WhatsNewModal'
+import NotificationBell from '@/components/NotificationBell'
 import { useLang } from '@/lib/language-context'
 import { t } from '@/lib/i18n'
 import { compressImage } from '@/lib/compressImage'
@@ -187,6 +188,7 @@ export default function HomePage() {
       }
 
       await loadData()
+      window.dispatchEvent(new Event('notifications:refresh'))
       showToastMessage(`+${activity.defaultPoints} points!`, activity.icon || '⭐')
     } catch (err: any) {
       alert('Error: ' + err.message)
@@ -213,6 +215,7 @@ export default function HomePage() {
       }
 
       await loadData()
+      window.dispatchEvent(new Event('notifications:refresh'))
       showToastMessage(t(lang, 'revertedMsg')(points), '↩️')
     } catch (err: any) {
       alert('Error: ' + err.message)
@@ -350,6 +353,7 @@ export default function HomePage() {
                   <div style={{ fontSize: '10px', opacity: 0.9, fontWeight: '700', marginTop: '2px' }}>{t(lang, 'ptsToday')}</div>
                 </div>
                 <LanguageToggle />
+                <NotificationBell />
                 <button
                   onClick={() => setShowWhatsNew(true)}
                   style={{

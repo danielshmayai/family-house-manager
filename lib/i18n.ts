@@ -292,6 +292,16 @@ const t_map = {
     whatsNewBadgeNew: 'NEW',
     whatsNewBadgeImproved: 'IMPROVED',
     whatsNewBadgeFix: 'FIX',
+
+    // ── Notifications ────────────────────────────────────────
+    notificationsTitle: '🔔 Notifications',
+    notificationsEmpty: 'No notifications yet',
+    notificationsClose: 'Close',
+    notificationsSentLabel: 'Sent by you',
+    notificationsJustNow: 'just now',
+    notificationsMinutesAgo: (n: number) => `${n}m ago`,
+    notificationsHoursAgo: (n: number) => `${n}h ago`,
+    notificationsDaysAgo: (n: number) => `${n}d ago`,
   },
 
   he: {
@@ -585,6 +595,16 @@ const t_map = {
     whatsNewBadgeNew: 'חדש',
     whatsNewBadgeImproved: 'שופר',
     whatsNewBadgeFix: 'תיקון',
+
+    // ── Notifications ────────────────────────────────────────
+    notificationsTitle: '🔔 התראות',
+    notificationsEmpty: 'אין התראות עדיין',
+    notificationsClose: 'סגור',
+    notificationsSentLabel: 'נשלח על ידך',
+    notificationsJustNow: 'עכשיו',
+    notificationsMinutesAgo: (n: number) => `לפני ${n} דק׳`,
+    notificationsHoursAgo: (n: number) => `לפני ${n} שע׳`,
+    notificationsDaysAgo: (n: number) => `לפני ${n} ימים`,
   },
 }
 

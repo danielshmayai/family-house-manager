@@ -2,6 +2,7 @@ import { NextApiRequest, NextApiResponse } from 'next'
 import prisma from '../../lib/prisma'
 import { getSessionUser, verifyHouseholdAccess } from '../../lib/apiAuth'
 import { rateLimit } from '../../lib/rateLimit'
+import { notifyOnBehalf } from '../../lib/notify'
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse){
   try{
@@ -136,6 +137,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             activity: { select: { id: true, name: true, icon: true, defaultPoints: true } }
           }
         })
+        if (sessionUser && sessionUser.id !== user.id) {
+          await notifyOnBehalf({
+            actor: sessionUser,
+            target: user,
+            kind: 'POINTS_ADDED',
+            subject: e.activity?.name || e.eventType,
+            points: e.points,
+          })
+        }
         return res.json(e)
       } catch(err: any) {
         console.error('prisma event.create error', err)
@@ -200,6 +210,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
 
       await prisma.event.delete({ where: { id: eventId } })
+
+      if (sessionUser && sessionUser.id !== event.recordedById) {
+        await notifyOnBehalf({
+          actor: sessionUser,
+          target: event.recordedBy || { id: event.recordedById },
+          kind: 'POINTS_REMOVED',
+          subject: event.activity?.name || event.eventType,
+          points: event.points,
+        })
+      }
 
       return res.json({
         success: true,

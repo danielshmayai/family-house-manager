@@ -1,6 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next'
 import prisma from '../../lib/prisma'
 import { getSessionUser, isManager } from '../../lib/apiAuth'
+import { notifyOnBehalf } from '../../lib/notify'
 
 const TASKS_BONUS_POINTS = 20
 
@@ -69,6 +70,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
     })
 
+    await notifyOnBehalf({
+      actor: sessionUser,
+      target: targetUser,
+      kind: 'TASK_ASSIGNED',
+      subject: task.title,
+    })
+
     return res.status(201).json(task)
   }
 
@@ -82,6 +90,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       where: { id },
       include: {
         assignedBy: { select: { role: true } },
+        assignedTo: { select: { id: true, name: true } },
         activity: { select: { id: true, defaultPoints: true } }
       }
     })
@@ -170,6 +179,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         }
       })
     }
+
+    await notifyOnBehalf({
+      actor: sessionUser,
+      target: task.assignedTo || { id: task.assignedToId },
+      kind: isCompleted ? 'TASK_COMPLETED' : 'TASK_UNCOMPLETED',
+      subject: task.title,
+      points: isCompleted && task.activity ? task.activity.defaultPoints : 0,
+      bonusPoints: bonusGranted ? TASKS_BONUS_POINTS : 0,
+    })
 
     return res.status(200).json({ task: updatedTask, bonusGranted })
   }
