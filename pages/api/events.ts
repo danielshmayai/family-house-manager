@@ -2,9 +2,10 @@ import { NextApiRequest, NextApiResponse } from 'next'
 import prisma from '../../lib/prisma'
 import { getSessionUser, verifyHouseholdAccess } from '../../lib/apiAuth'
 import { rateLimit } from '../../lib/rateLimit'
+import { withLogging } from '../../lib/withLogging'
 import { notifyOnBehalf } from '../../lib/notify'
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse){
+async function handler(req: NextApiRequest, res: NextApiResponse){
   try{
     if (req.method === 'POST'){
       if (rateLimit(req, res, { max: 30, windowMs: 60_000, keyPrefix: 'events-post' })) return
@@ -189,6 +190,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
       const eventId = String(id)
 
+      // Auth check: require session
+      const sessionUser = await getSessionUser(req, res)
+      if (!sessionUser) return res.status(401).json({ error: 'Unauthorized' })
+
       const event = await prisma.event.findUnique({
         where: { id: eventId },
         include: {
@@ -201,9 +206,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(404).json({ error: 'Event not found' })
       }
 
-      // Permission check: only the user who recorded or a manager can delete
-      const sessionUser = await getSessionUser(req, res)
-      if (sessionUser && sessionUser.id !== event.recordedById) {
+      // Verify session user belongs to the same household as the event
+      if (event.householdId) {
+        const hasAccess = await verifyHouseholdAccess(sessionUser.id, event.householdId)
+        if (!hasAccess) {
+          return res.status(403).json({ error: 'You do not have access to this household' })
+        }
+      }
+
+      // Permission check: only the user who recorded or a manager/admin can delete
+      if (sessionUser.id !== event.recordedById) {
         if (sessionUser.role !== 'ADMIN' && sessionUser.role !== 'MANAGER') {
           return res.status(403).json({ error: 'You can only undo your own events' })
         }
@@ -211,15 +223,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
       await prisma.event.delete({ where: { id: eventId } })
 
-      if (sessionUser && sessionUser.id !== event.recordedById) {
-        await notifyOnBehalf({
-          actor: sessionUser,
-          target: event.recordedBy || { id: event.recordedById },
-          kind: 'POINTS_REMOVED',
-          subject: event.activity?.name || event.eventType,
-          points: event.points,
-        })
-      }
+      await notifyOnBehalf({
+        actor: sessionUser,
+        target: event.recordedBy || { id: event.recordedById },
+        kind: 'POINTS_REMOVED',
+        subject: event.activity?.name || event.eventType,
+        points: event.points,
+      })
 
       return res.json({
         success: true,
@@ -233,8 +243,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     res.status(405).end()
-  }catch(e){
-    console.error(e)
+  }catch(e: any){
+    console.error('[events] error:', e?.stack || e)
     res.status(500).json({ error: 'server error' })
   }
 }
+
+export default withLogging(handler)

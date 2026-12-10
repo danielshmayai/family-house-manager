@@ -15,13 +15,23 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     const { startDate, endDate, userId, activityId, categoryId, limit: lim, offset: off } = req.query
 
+    // groupBy doesn't support relation filters — resolve activityIds for the category upfront
+    let categoryActivityIds: string[] | undefined
+    if (categoryId && !activityId) {
+      const catActivities = await prisma.activity.findMany({
+        where: { categoryId: String(categoryId) },
+        select: { id: true }
+      })
+      categoryActivityIds = catActivities.map((a: { id: string }) => a.id)
+    }
+
     const where: any = { householdId }
 
     if (startDate) where.occurredAt = { ...where.occurredAt, gte: new Date(String(startDate)) }
     if (endDate) where.occurredAt = { ...where.occurredAt, lte: new Date(String(endDate)) }
     if (userId) where.recordedById = String(userId)
     if (activityId) where.activityId = String(activityId)
-    if (categoryId) where.activity = { categoryId: String(categoryId) }
+    else if (categoryActivityIds) where.activityId = { in: categoryActivityIds }
 
     const take = Math.min(Number(lim) || 200, 500)
     const skip = Number(off) || 0
@@ -49,16 +59,26 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (startDate) statsWhere.occurredAt = { ...statsWhere.occurredAt, gte: new Date(String(startDate)) }
     if (endDate) statsWhere.occurredAt = { ...statsWhere.occurredAt, lte: new Date(String(endDate)) }
     if (userId) statsWhere.recordedById = String(userId)
-    if (categoryId) statsWhere.activity = { categoryId: String(categoryId) }
+    if (categoryActivityIds) statsWhere.activityId = { in: categoryActivityIds }
 
-    const activityStats = await prisma.event.groupBy({
-      by: ['activityId'],
-      where: { ...statsWhere, activityId: { not: null } },
-      _count: { id: true },
-      _sum: { points: true },
-      orderBy: { _count: { id: 'desc' } },
-      take: 20,
-    })
+    const groupByWhere = categoryActivityIds
+      ? { ...statsWhere, activityId: { in: categoryActivityIds } }
+      : { ...statsWhere, activityId: { not: null } }
+
+    let activityStats: any[] = []
+    try {
+      activityStats = await prisma.event.groupBy({
+        by: ['activityId'],
+        where: groupByWhere,
+        _count: { id: true },
+        _sum: { points: true },
+        orderBy: { _count: { id: 'desc' } },
+        take: 20,
+      })
+    } catch (gbErr: any) {
+      console.error('[history API] activityStats groupBy FAILED:', gbErr?.message, gbErr?.stack)
+      // Non-fatal: continue with empty stats
+    }
 
     // Resolve activity names for stats
     const activityIds = activityStats.map((s: any) => s.activityId).filter(Boolean) as string[]
@@ -80,13 +100,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }))
 
     // Per-user stats
-    const userStats = await prisma.event.groupBy({
-      by: ['recordedById'],
-      where: statsWhere,
-      _count: { id: true },
-      _sum: { points: true },
-      orderBy: { _sum: { points: 'desc' } },
-    })
+    let userStats: any[] = []
+    try {
+      userStats = await prisma.event.groupBy({
+        by: ['recordedById'],
+        where: statsWhere,
+        _count: { id: true },
+        _sum: { points: true },
+        orderBy: { _sum: { points: 'desc' } },
+      })
+    } catch (gbErr: any) {
+      console.error('[history API] userStats groupBy FAILED:', gbErr?.message, gbErr?.stack)
+      // Non-fatal: continue with empty stats
+    }
 
     const userIds = userStats.map((s: any) => s.recordedById)
     const users = userIds.length > 0
@@ -133,8 +159,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       categories,
       activities: allActivities,
     })
-  } catch (e) {
-    console.error(e)
-    return res.status(500).json({ error: 'Server error' })
+  } catch (e: any) {
+    console.error('[history API] CRASH:', e?.message, e?.stack)
+    return res.status(500).json({ error: 'Server error', detail: e?.message ?? String(e) })
   }
 }

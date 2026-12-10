@@ -1,12 +1,13 @@
 "use client"
 import React, { useEffect, useState, useCallback } from 'react'
-import { useSession, signOut } from 'next-auth/react'
+import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import IconDisplay from '@/components/IconDisplay'
 import LanguageToggle from '@/components/LanguageToggle'
 import WhatsNewModal from '@/components/WhatsNewModal'
-import NotificationBell from '@/components/NotificationBell'
+import NotificationBell, { refreshNotifications } from '@/components/NotificationBell'
 import { useLang } from '@/lib/language-context'
+import { useConfirm } from '@/components/ui/ConfirmProvider'
 import { t } from '@/lib/i18n'
 import { compressImage } from '@/lib/compressImage'
 import { LATEST_VERSION, WHATS_NEW_STORAGE_KEY } from '@/lib/changelog'
@@ -55,6 +56,7 @@ export default function HomePage() {
   const { data: session, status } = useSession()
   const router = useRouter()
   const { lang } = useLang()
+  const { confirm, alertDialog } = useConfirm()
   const [categories, setCategories] = useState<Category[]>([])
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(null)
   const [events, setEvents] = useState<EventItem[]>([])
@@ -188,10 +190,10 @@ export default function HomePage() {
       }
 
       await loadData()
-      window.dispatchEvent(new Event('notifications:refresh'))
+      refreshNotifications()
       showToastMessage(`+${activity.defaultPoints} points!`, activity.icon || '⭐')
     } catch (err: any) {
-      alert('Error: ' + err.message)
+      alertDialog({ title: lang === 'he' ? 'שגיאה' : 'Error', message: err.message })
     } finally {
       setCompleting(null)
     }
@@ -203,7 +205,8 @@ export default function HomePage() {
   }
 
   async function revertEvent(eventId: string, activityName: string, points: number) {
-    if (!confirm(t(lang, 'undoConfirm')(activityName, points))) return
+    const [confirmTitle, ...confirmRest] = t(lang, 'undoConfirm')(activityName, points).split('\n\n')
+    if (!(await confirm({ title: confirmTitle, message: confirmRest.join('\n\n'), danger: true }))) return
 
     setReverting(eventId)
     try {
@@ -215,10 +218,10 @@ export default function HomePage() {
       }
 
       await loadData()
-      window.dispatchEvent(new Event('notifications:refresh'))
+      refreshNotifications()
       showToastMessage(t(lang, 'revertedMsg')(points), '↩️')
     } catch (err: any) {
-      alert('Error: ' + err.message)
+      alertDialog({ title: lang === 'he' ? 'שגיאה' : 'Error', message: err.message })
     } finally {
       setReverting(null)
     }
@@ -342,51 +345,7 @@ export default function HomePage() {
                   ) : null
                 })()}
               </div>
-              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexShrink: 0 }}>
-                <div style={{
-                  background: 'rgba(255,255,255,0.2)',
-                  borderRadius: '14px',
-                  padding: '10px 14px',
-                  textAlign: 'center'
-                }}>
-                  <div style={{ fontSize: 'clamp(20px, 5vw, 26px)', fontWeight: '800', lineHeight: 1 }}>{totalPointsToday}</div>
-                  <div style={{ fontSize: '10px', opacity: 0.9, fontWeight: '700', marginTop: '2px' }}>{t(lang, 'ptsToday')}</div>
-                </div>
-                <LanguageToggle />
-                <NotificationBell />
-                <button
-                  onClick={() => setShowWhatsNew(true)}
-                  style={{
-                    padding: '10px 14px',
-                    background: 'rgba(255,255,255,0.2)',
-                    border: '2px solid rgba(255,255,255,0.4)',
-                    borderRadius: '12px',
-                    color: 'white',
-                    fontSize: 'clamp(12px, 3vw, 14px)',
-                    fontWeight: '700',
-                    cursor: 'pointer',
-                    WebkitTapHighlightColor: 'transparent'
-                  }}
-                >
-                  🎉
-                </button>
-                <button
-                  onClick={async () => { await signOut({ redirect: false }); window.location.href = '/auth/login' }}
-                  style={{
-                    padding: '10px 14px',
-                    background: 'rgba(255,255,255,0.2)',
-                    border: '2px solid rgba(255,255,255,0.4)',
-                    borderRadius: '12px',
-                    color: 'white',
-                    fontSize: 'clamp(12px, 3vw, 14px)',
-                    fontWeight: '700',
-                    cursor: 'pointer',
-                    WebkitTapHighlightColor: 'transparent'
-                  }}
-                >
-                  {t(lang, 'signOut')}
-                </button>
-              </div>
+              <NotificationBell />
             </div>
           )}
         </div>
@@ -689,7 +648,7 @@ export default function HomePage() {
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ fontWeight: '700', fontSize: '13px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{event.activity?.name || t(lang, 'activityCompleted')}</div>
                           <div style={{ fontSize: '11px', color: '#9CA3AF' }}>
-                            {new Date(event.occurredAt).toLocaleTimeString(lang === 'he' ? 'he-IL' : 'en-US', { hour: '2-digit', minute: '2-digit' })}
+                            {new Date(event.occurredAt).toLocaleTimeString(lang === 'he' ? 'he-IL' : 'en-US', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' })}
                           </div>
                         </div>
                         <div style={{ fontWeight: '800', color: '#10B981', fontSize: '14px', flexShrink: 0 }}>+{event.points} ⭐</div>
@@ -870,43 +829,6 @@ export default function HomePage() {
               )}
             </>
           )}
-        </div>
-      )}
-
-      {/* ─── Bottom Navigation (only when signed in) ─── */}
-      {status === 'authenticated' && (
-        <div style={{
-          position: 'fixed', bottom: 0, left: 0, right: 0,
-          background: 'white', borderTop: '1px solid #E5E7EB',
-          padding: 'clamp(8px, 2vw, 10px) 0',
-          boxShadow: '0 -4px 16px rgba(0,0,0,0.08)', zIndex: 100
-        }}>
-          <div style={{ maxWidth: '600px', margin: '0 auto', display: 'flex', justifyContent: 'space-around', alignItems: 'center' }}>
-            {[
-              { path: '/', icon: '🏠', labelKey: 'navHome' as const },
-              { path: '/my-tasks', icon: '✅', labelKey: 'navMyTasks' as const },
-              { path: '/history', icon: '📜', labelKey: 'navHistory' as const },
-              { path: '/leaderboard', icon: '🏆', labelKey: 'navRankings' as const },
-              { path: '/users', icon: '👥', labelKey: 'navFamily' as const },
-              ...(isManager ? [{ path: '/admin', icon: '⚙️', labelKey: 'navManage' as const }] : []),
-              ...(sessionUser?.email === (process.env.NEXT_PUBLIC_PRODUCT_ADMIN_EMAIL || 'danielshmayai@gmail.com')
-                ? [{ path: '/product-admin', icon: '🛡️', labelKey: 'navHome' as const, label: 'ניהול' }]
-                : [])
-            ].map(item => (
-              <button key={item.path} onClick={() => router.push(item.path)}
-                style={{
-                  background: 'none', border: 'none', cursor: 'pointer',
-                  display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px',
-                  padding: '6px clamp(8px, 2vw, 16px)', minHeight: '48px', minWidth: '52px',
-                  color: '#9CA3AF', fontWeight: '600',
-                  fontSize: 'clamp(10px, 2.5vw, 12px)',
-                  WebkitTapHighlightColor: 'transparent'
-                }}>
-                <span style={{ fontSize: 'clamp(20px, 5vw, 24px)' }}>{item.icon}</span>
-                {(item as any).label || t(lang, item.labelKey)}
-              </button>
-            ))}
-          </div>
         </div>
       )}
 
@@ -1132,6 +1054,7 @@ export default function HomePage() {
           setShowWhatsNew(false)
         }} />
       )}
+
     </div>
   )
 }

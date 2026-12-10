@@ -1,8 +1,9 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import prisma from '../../lib/prisma'
 import { getSessionUser } from '../../lib/apiAuth'
+import { withLogging } from '../../lib/withLogging'
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+async function handler(req: NextApiRequest, res: NextApiResponse) {
   const sessionUser = await getSessionUser(req, res)
   if (!sessionUser?.id) return res.status(401).json({ error: 'Unauthorized' })
 
@@ -32,3 +33,5 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(500).json({ error: 'server error' })
   }
 }
+
+export default withLogging(handler)

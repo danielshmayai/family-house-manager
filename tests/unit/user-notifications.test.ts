@@ -46,7 +46,7 @@ describe('lib/notify', () => {
     expect(text.message).toBe('Dana recorded "Dishes" for you: +10 points.')
     expect(text.messageHe).toContain('Dana')
     expect(text.messageHe).toContain('"Dishes"')
-    expect(text.messageHe).toContain('10 נקודות')
+    expect(text.messageHe).toContain('\u2066+10\u2069 נקודות')
   })
 
   it('sends target notification + actor confirmation quoting the exact message', async () => {
@@ -162,5 +162,97 @@ describe('my-tasks API sends notifications', () => {
     expect(status).toBe(200)
     expect(createdFor('u1')[0].type).toBe('TASK_COMPLETED')
     expect(createdFor('u1')[0].message).toContain('+10 points')
+  })
+})
+
+describe('wallet API sends notifications', () => {
+  it('manager credit notifies the member with amount and new balance', async () => {
+    mockGetSessionUser.mockResolvedValue(MANAGER)
+    prismaMock.user.findUnique.mockResolvedValue({ id: 'u1', householdId: 'hh1' })
+    prismaMock.user.findMany.mockResolvedValue([{ id: 'u1', name: 'Noa' }])
+    prismaMock.wallet.upsert.mockResolvedValue({ id: 'w1', balance: 70 })
+    prismaMock.wallet.findUnique.mockResolvedValue({ id: 'w1', balance: 70 })
+    prismaMock.walletTransaction.create.mockResolvedValue({})
+    const { status } = await call('@/pages/api/wallet', 'POST', { body: { userId: 'u1', amount: 50, type: 'CREDIT', description: 'Allowance' } })
+    expect(status).toBe(200)
+    const [toKid] = createdFor('u1')
+    expect(toKid.type).toBe('WALLET_CREDIT')
+    expect(toKid.message).toBe('Dana added ₪50 to your wallet (Allowance). New balance: ₪70.')
+    expect(toKid.messageHe).toContain('הוסיף/ה ₪50 לארנק שלך')
+    const [toManager] = createdFor('u2')
+    expect(toManager.title).toBe('Notification sent to Noa')
+    expect(toManager.message).toBe(`"${toKid.message}"`)
+  })
+
+  it('manager debit notifies the member about the withdrawal', async () => {
+    mockGetSessionUser.mockResolvedValue(MANAGER)
+    prismaMock.user.findUnique.mockResolvedValue({ id: 'u1', householdId: 'hh1' })
+    prismaMock.user.findMany.mockResolvedValue([{ id: 'u1', name: 'Noa' }])
+    prismaMock.wallet.upsert.mockResolvedValue({ id: 'w1', balance: -5.5 })
+    prismaMock.wallet.findUnique.mockResolvedValue({ id: 'w1', balance: -5.5 })
+    prismaMock.walletTransaction.create.mockResolvedValue({})
+    await call('@/pages/api/wallet', 'POST', { body: { userId: 'u1', amount: 20.5, type: 'DEBIT' } })
+    const [toKid] = createdFor('u1')
+    expect(toKid.type).toBe('WALLET_DEBIT')
+    expect(toKid.message).toBe('Dana withdrew ₪20.50 from your wallet. New balance: -₪5.50.')
+  })
+
+  it('manager adjusting their own wallet sends nothing', async () => {
+    mockGetSessionUser.mockResolvedValue(MANAGER)
+    prismaMock.user.findUnique.mockResolvedValue({ id: 'u2', householdId: 'hh1' })
+    prismaMock.wallet.upsert.mockResolvedValue({ id: 'w2', balance: 10 })
+    prismaMock.wallet.findUnique.mockResolvedValue({ id: 'w2', balance: 10 })
+    prismaMock.walletTransaction.create.mockResolvedValue({})
+    await call('@/pages/api/wallet', 'POST', { body: { userId: 'u2', amount: 10, type: 'CREDIT' } })
+    expect(prismaMock.notification.create).not.toHaveBeenCalled()
+  })
+
+  it('member money request notifies every manager and confirms to the member once', async () => {
+    mockGetSessionUser.mockResolvedValue(KID)
+    prismaMock.walletRequest.create.mockResolvedValue({ id: 'r1' })
+    prismaMock.user.findMany.mockResolvedValue([{ id: 'u2', name: 'Dana' }, { id: 'u3', name: 'Avi' }])
+    const { status } = await call('@/pages/api/wallet/request/index', 'POST', { body: { amount: 30, description: 'Movie' } })
+    expect(status).toBe(201)
+    expect(createdFor('u2')[0].type).toBe('WALLET_REQUEST_CREATED')
+    expect(createdFor('u3')[0].message).toBe('Noa is requesting ₪30 (Movie).')
+    const confirmations = createdFor('u1')
+    expect(confirmations).toHaveLength(1)
+    expect(confirmations[0].title).toBe('Notification sent to Dana, Avi')
+  })
+
+  it('approving a request notifies the member', async () => {
+    mockGetSessionUser.mockResolvedValue(MANAGER)
+    prismaMock.walletRequest.findUnique.mockResolvedValue({ id: 'r1', userId: 'u1', householdId: 'hh1', amount: 30, description: 'Movie', status: 'PENDING' })
+    prismaMock.wallet.upsert.mockResolvedValue({ id: 'w1' })
+    prismaMock.wallet.findUnique.mockResolvedValue({ id: 'w1', balance: 30 })
+    prismaMock.$transaction.mockResolvedValue([])
+    prismaMock.user.findMany.mockResolvedValue([{ id: 'u1', name: 'Noa' }])
+    const { status } = await call('@/pages/api/wallet/request/[id]', 'PUT', { query: { id: 'r1' }, body: { action: 'APPROVE' } })
+    expect(status).toBe(200)
+    expect(createdFor('u1')[0].type).toBe('WALLET_REQUEST_APPROVED')
+    expect(createdFor('u1')[0].message).toContain('approved your request for ₪30 (Movie)')
+  })
+
+  it('denying a request notifies the member', async () => {
+    mockGetSessionUser.mockResolvedValue(MANAGER)
+    prismaMock.walletRequest.findUnique.mockResolvedValue({ id: 'r1', userId: 'u1', householdId: 'hh1', amount: 30, description: null, status: 'PENDING' })
+    prismaMock.walletRequest.update.mockResolvedValue({})
+    prismaMock.user.findMany.mockResolvedValue([{ id: 'u1', name: 'Noa' }])
+    await call('@/pages/api/wallet/request/[id]', 'PUT', { query: { id: 'r1' }, body: { action: 'DENY' } })
+    expect(createdFor('u1')[0].message).toBe('Dana declined your request for ₪30.')
+  })
+
+  it('cancelling a credit transaction tells the member the balance went down', async () => {
+    mockGetSessionUser.mockResolvedValue(MANAGER)
+    prismaMock.walletTransaction.findUnique.mockResolvedValue({
+      id: 'tx1', walletId: 'w1', amount: 50, type: 'CREDIT', description: null,
+      wallet: { user: { id: 'u1', householdId: 'hh1' } },
+    })
+    prismaMock.$transaction.mockResolvedValue([{ id: 'w1', balance: 20 }, {}])
+    prismaMock.user.findMany.mockResolvedValue([{ id: 'u1', name: 'Noa' }])
+    const { status } = await call('@/pages/api/wallet/transaction/[id]', 'DELETE', { query: { id: 'tx1' } })
+    expect(status).toBe(200)
+    expect(createdFor('u1')[0].type).toBe('WALLET_TX_CANCELLED')
+    expect(createdFor('u1')[0].message).toContain('Balance change: -₪50')
   })
 })

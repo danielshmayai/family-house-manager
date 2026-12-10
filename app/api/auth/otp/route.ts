@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
+import { sendOtpEmail } from '@/lib/email'
 
 function generateOtp(): string {
   return Math.floor(100000 + Math.random() * 900000).toString()
@@ -25,9 +26,7 @@ export async function POST(req: NextRequest) {
     data: { email, code, expiresAt },
   })
 
-  // In production: send email with the code
-  // For development, we log it to console
-  console.log(`[OTP] Code for ${email}: ${code}`)
+  await sendOtpEmail(email, code)
 
   return NextResponse.json({ success: true, message: 'OTP sent' })
 }

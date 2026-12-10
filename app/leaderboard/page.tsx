@@ -57,25 +57,16 @@ export default function Leaderboard() {
 
   const results: LeaderboardEntry[] = data?.results || []
   const top3 = results.slice(0, 3)
+  const showPodium = top3.length >= 2 && top3[0].points > 0
+  // When the podium is shown, the list continues from rank 4 — no duplicate top 3
+  const listEntries = showPodium ? results.slice(3) : results
 
   return (
     <div style={{
       padding: 'clamp(12px, 3vw, 24px)', maxWidth: '800px', margin: '0 auto',
       fontFamily: 'system-ui', minHeight: '100vh', paddingBottom: '100px'
     }}>
-      <div style={{ marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <button
-          onClick={() => router.push('/')}
-          style={{
-            padding: '10px 16px', background: '#F3F4F6', border: 'none',
-            borderRadius: '10px', fontSize: '14px', fontWeight: '600',
-            cursor: 'pointer', color: '#374151', display: 'flex',
-            alignItems: 'center', gap: '6px', minHeight: '40px',
-            WebkitTapHighlightColor: 'transparent'
-          }}
-        >
-          {t(lang, 'backHome')}
-        </button>
+      <div style={{ marginBottom: '16px', display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
         <LanguageToggle style={{ background: '#667eea', border: '2px solid #764ba2' }} />
       </div>
 
@@ -149,7 +140,7 @@ export default function Leaderboard() {
             </div>
           )}
 
-          {top3.length >= 2 && top3[0].points > 0 && (
+          {showPodium && (
             <div style={{ marginBottom: 'clamp(24px, 6vw, 40px)' }}>
               <div style={{ textAlign: 'center', marginBottom: '16px', fontSize: '14px', fontWeight: '700', color: '#6B7280', letterSpacing: '1px' }}>
                 {t(lang, 'topChampions')}
@@ -201,13 +192,15 @@ export default function Leaderboard() {
             </div>
           )}
 
+          {listEntries.length > 0 && (
+          <>
           <h3 style={{ margin: '0 0 16px', fontSize: '16px', fontWeight: '800', color: '#374151' }}>
             {t(lang, 'allRankings')}
           </h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'clamp(8px, 2vw, 12px)' }}>
-            {results.map((entry: LeaderboardEntry, i: number) => {
+            {listEntries.map((entry: LeaderboardEntry, i: number) => {
               const isCurrentUser = (session?.user as any)?.id === entry.user.id
-              const position = i + 1
+              const position = (showPodium ? 3 : 0) + i + 1
               return (
                 <div key={entry.user.id} style={{
                   background: isCurrentUser ? 'linear-gradient(135deg, #EDE9FE, #DDD6FE)' : 'white',
@@ -261,13 +254,10 @@ export default function Leaderboard() {
               )
             })}
           </div>
+          </>
+          )}
         </>
       )}
-
-      <style jsx global>{`
-        @keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
-        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.85; } }
-      `}</style>
     </div>
   )
 }

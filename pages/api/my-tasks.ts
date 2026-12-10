@@ -37,9 +37,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   // ── POST: create a new task ───────────────────────────────────────────────
   if (req.method === 'POST') {
-    const { title, description, assignedToId, activityId } = req.body
+    const { title, description, assignedToId, activityId, points } = req.body
 
     if (!title?.trim()) return res.status(400).json({ error: 'Title is required' })
+
+    // Custom points only allowed for managers assigning to others, and only without an activity
+    const customPoints = (!activityId && isManager(sessionUser.role) && points !== undefined)
+      ? Math.max(0, Math.min(10000, parseInt(points, 10) || 0))
+      : null
 
     const targetId = assignedToId || sessionUser.id
 
@@ -59,6 +64,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         title: title.trim(),
         description: description?.trim() || null,
         activityId: activityId || null,
+        points: customPoints,
         assignedById: sessionUser.id,
         assignedToId: targetId,
         householdId: sessionUser.householdId
@@ -93,7 +99,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         assignedTo: { select: { id: true, name: true } },
         activity: { select: { id: true, defaultPoints: true } }
       }
-    })
+    }) as any
     if (!task) return res.status(404).json({ error: 'Task not found' })
     if (task.householdId !== sessionUser.householdId) return res.status(403).json({ error: 'Forbidden' })
 
@@ -115,18 +121,32 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
     })
 
-    // If completing a task linked to an activity, fire an Event for it
-    if (isCompleted && task.activityId && task.activity) {
-      await prisma.event.create({
-        data: {
-          eventType: 'ACTIVITY_COMPLETED',
-          recordedById: task.assignedToId,
-          householdId: task.householdId,
-          activityId: task.activityId,
-          points: task.activity.defaultPoints,
-          metadata: JSON.stringify({ source: 'task', taskId: task.id })
-        }
-      })
+    // If completing a task, fire an Event for points
+    if (isCompleted) {
+      if (task.activityId && task.activity) {
+        // Activity-linked task: use activity's defaultPoints
+        await prisma.event.create({
+          data: {
+            eventType: 'ACTIVITY_COMPLETED',
+            recordedById: task.assignedToId,
+            householdId: task.householdId,
+            activityId: task.activityId,
+            points: task.activity.defaultPoints,
+            metadata: JSON.stringify({ source: 'task', taskId: task.id })
+          }
+        })
+      } else if ((task as any).points > 0) {
+        // Custom-points task set by manager
+        await prisma.event.create({
+          data: {
+            eventType: 'TASK_COMPLETED',
+            recordedById: task.assignedToId,
+            householdId: task.householdId,
+            points: (task as any).points,
+            metadata: JSON.stringify({ source: 'task', taskId: task.id, title: task.title })
+          }
+        })
+      }
     }
 
     // Check if bonus should be awarded (only when completing, not un-completing)
@@ -185,7 +205,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       target: task.assignedTo || { id: task.assignedToId },
       kind: isCompleted ? 'TASK_COMPLETED' : 'TASK_UNCOMPLETED',
       subject: task.title,
-      points: isCompleted && task.activity ? task.activity.defaultPoints : 0,
+      points: !isCompleted ? 0 : task.activity ? task.activity.defaultPoints : (task.points ?? 0),
       bonusPoints: bonusGranted ? TASKS_BONUS_POINTS : 0,
     })
 
@@ -202,9 +222,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (!task) return res.status(404).json({ error: 'Task not found' })
     if (task.householdId !== sessionUser.householdId) return res.status(403).json({ error: 'Forbidden' })
 
-    // Managers can delete any task; members can only delete their own self-assigned tasks
-    const isSelfAssigned = task.assignedById === task.assignedToId
-    if (!isManager(sessionUser.role) && !(isSelfAssigned && task.assignedToId === sessionUser.id)) {
+    // Managers can delete any task; any user can cancel/delete tasks assigned to them
+    if (!isManager(sessionUser.role) && task.assignedToId !== sessionUser.id) {
       return res.status(403).json({ error: 'Forbidden' })
     }
 

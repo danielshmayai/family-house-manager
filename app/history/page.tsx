@@ -1,10 +1,13 @@
 'use client'
-import React, { useEffect, useState, useCallback } from 'react'
+import React, { useEffect, useState, useCallback, useMemo } from 'react'
 import { useSession } from 'next-auth/react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { useLang } from '@/lib/language-context'
 import { t } from '@/lib/i18n'
-import IconDisplay from '@/components/IconDisplay'
+import IconDisplay, { isImageIcon } from '@/components/IconDisplay'
+import Sheet from '@/components/ui/Sheet'
+import { useConfirm } from '@/components/ui/ConfirmProvider'
+import Button from '@/components/ui/Button'
 
 type EventItem = {
   id: string
@@ -69,18 +72,18 @@ function getDateRange(preset: string): { startDate: string; endDate: string } {
 }
 
 function formatTime(iso: string) {
-  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return new Date(iso).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' })
 }
 
 function formatDate(iso: string, lang: string) {
   return new Date(iso).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-US', {
-    weekday: 'short', day: 'numeric', month: 'short',
+    weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Jerusalem',
   })
 }
 
 function formatFullDate(iso: string, lang: string) {
   return new Date(iso).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-US', {
-    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Jerusalem',
   })
 }
 
@@ -104,8 +107,10 @@ function groupByDay(events: EventItem[], lang: string): { date: string; label: s
 export default function HistoryPage() {
   const { data: session, status } = useSession()
   const router = useRouter()
+  const searchParams = useSearchParams()
   const { lang } = useLang()
   const isHe = lang === 'he'
+  const { confirm, alertDialog } = useConfirm()
 
   const [loading, setLoading] = useState(true)
   const [events, setEvents] = useState<EventItem[]>([])
@@ -117,18 +122,57 @@ export default function HistoryPage() {
   const [activities, setActivities] = useState<ActivityOption[]>([])
 
   const [range, setRange] = useState<string>('month')
-  const [filterUser, setFilterUser] = useState('')
+  const [filterUser, setFilterUser] = useState(() => searchParams?.get('userId') ?? '')
   const [filterCategory, setFilterCategory] = useState('')
   const [filterActivity, setFilterActivity] = useState('')
   const [viewTab, setViewTab] = useState<ViewTab>('timeline')
   const [expandedDay, setExpandedDay] = useState<string | null>(null)
   const [detailModal, setDetailModal] = useState<EventItem | null>(null)
+  const [fetchError, setFetchError] = useState<string | null>(null)
+  const [reverting, setReverting] = useState<string | null>(null)
+  const [showFilterSheet, setShowFilterSheet] = useState(false)
 
   const sessionUser = session?.user as any
+  const isManagerOrAdmin = sessionUser?.role === 'ADMIN' || sessionUser?.role === 'MANAGER'
+
+  function canCancelEvent(ev: EventItem): boolean {
+    if (!sessionUser) return false
+    if (isManagerOrAdmin) return true
+    return ev.recordedBy.id === sessionUser.id
+  }
+
+  async function cancelEvent(ev: EventItem, e?: React.MouseEvent) {
+    e?.stopPropagation()
+    const activityName = ev.activity?.name || ev.eventType
+    const confirmed = await confirm({
+      title: isHe ? `לבטל את "${activityName}"?` : `Undo "${activityName}"?`,
+      message: isHe
+        ? `זה יסיר ${ev.points} נקודות ויסמן כלא בוצע.`
+        : `This will remove ${ev.points} points and mark it as not done.`,
+      danger: true,
+    })
+    if (!confirmed) return
+
+    setReverting(ev.id)
+    try {
+      const res = await fetch(`/api/events?id=${ev.id}`, { method: 'DELETE' })
+      if (!res.ok) {
+        const error = await res.json()
+        throw new Error(error.error || 'Failed to cancel')
+      }
+      setDetailModal(null)
+      await fetchHistory()
+    } catch (err: any) {
+      alertDialog({ title: isHe ? 'שגיאה' : 'Error', message: err.message })
+    } finally {
+      setReverting(null)
+    }
+  }
 
   const fetchHistory = useCallback(async () => {
     if (!sessionUser?.householdId) return
     setLoading(true)
+    setFetchError(null)
     try {
       const { startDate, endDate } = getDateRange(range)
       const params = new URLSearchParams()
@@ -140,17 +184,31 @@ export default function HistoryPage() {
       params.set('limit', '500')
 
       const res = await fetch(`/api/events/history?${params}`)
-      if (!res.ok) throw new Error('Failed')
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}))
+        const msg = `HTTP ${res.status}: ${errBody?.detail || errBody?.error || res.statusText}`
+        console.error('[History] API error:', msg, errBody)
+        setFetchError(msg)
+        return
+      }
       const data = await res.json()
+      if (!data.events) {
+        const msg = 'Response missing events field: ' + JSON.stringify(Object.keys(data))
+        console.error('[History]', msg)
+        setFetchError(msg)
+        return
+      }
       setEvents(data.events)
       setTotal(data.total)
       setTopActivities(data.topActivities)
       setPerUser(data.perUser)
       setMembers(data.members)
-      setCategories(data.categories)
-      setActivities(data.activities)
-    } catch {
-      // silent
+      setCategories(data.categories ?? [])
+      setActivities(data.activities ?? [])
+    } catch (err: any) {
+      const msg = err?.message ?? String(err)
+      console.error('[History] fetchHistory exception:', msg)
+      setFetchError(msg)
     } finally {
       setLoading(false)
     }
@@ -158,16 +216,18 @@ export default function HistoryPage() {
 
   useEffect(() => {
     if (status === 'loading') return
-    if (!session) { router.push('/auth/login'); return }
+    if (status === 'unauthenticated') { router.push('/auth/login'); return }
     fetchHistory()
-  }, [status, session, fetchHistory, router])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, fetchHistory])
 
-  const filteredActivities = filterCategory
-    ? activities.filter(a => a.categoryId === filterCategory)
-    : activities
-
-  const grouped = groupByDay(events, lang)
-  const totalPoints = events.reduce((s, e) => s + e.points, 0)
+  const filteredActivities = useMemo(
+    () => filterCategory ? activities.filter(a => a.categoryId === filterCategory) : activities,
+    [activities, filterCategory]
+  )
+  const grouped = useMemo(() => groupByDay(events, lang), [events, lang])
+  const totalPoints = useMemo(() => events.reduce((s, e) => s + e.points, 0), [events])
+  const activeFilterCount = [filterUser, filterCategory, filterActivity].filter(Boolean).length
 
   if (status === 'loading' || loading) {
     return (
@@ -188,7 +248,7 @@ export default function HistoryPage() {
       <div style={{ maxWidth: '700px', margin: '0 auto', padding: 'clamp(16px, 4vw, 24px)' }}>
 
         {/* ── Header ── */}
-        <div style={{ textAlign: 'center', marginBottom: '20px' }}>
+        <div style={{ marginBottom: '20px', textAlign: 'center' }}>
           <h1 style={{ fontSize: 'clamp(24px, 6vw, 32px)', fontWeight: '900', color: '#1F2937', margin: '0 0 4px' }}>
             📜 {isHe ? 'היסטוריית פעילויות' : 'Activity History'}
           </h1>
@@ -223,55 +283,49 @@ export default function HistoryPage() {
           ))}
         </div>
 
-        {/* ── Filters ── */}
-        <div style={{
-          display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(160px, 100%), 1fr))',
-          gap: '8px', marginBottom: '16px',
-        }}>
-          <select value={filterUser} onChange={e => setFilterUser(e.target.value)}
-            style={selectStyle}>
-            <option value="">{isHe ? '👤 כל המשתמשים' : '👤 All users'}</option>
-            {members.map(m => (
-              <option key={m.id} value={m.id}>{m.name || m.email}</option>
-            ))}
-          </select>
-          <select value={filterCategory} onChange={e => { setFilterCategory(e.target.value); setFilterActivity('') }}
-            style={selectStyle}>
-            <option value="">{isHe ? '📁 כל הקטגוריות' : '📁 All categories'}</option>
-            {categories.map(c => (
-              <option key={c.id} value={c.id}>{c.icon || '📁'} {c.name}</option>
-            ))}
-          </select>
-          <select value={filterActivity} onChange={e => setFilterActivity(e.target.value)}
-            style={selectStyle}>
-            <option value="">{isHe ? '⭐ כל הפעילויות' : '⭐ All activities'}</option>
-            {filteredActivities.map(a => (
-              <option key={a.id} value={a.id}>{a.icon || '⭐'} {a.name}</option>
-            ))}
-          </select>
+        {/* ── Filter button + inline stats ── */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px', flexWrap: 'wrap' }}>
+          <button
+            onClick={() => setShowFilterSheet(true)}
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: '6px',
+              padding: '9px 16px', borderRadius: '12px',
+              background: activeFilterCount > 0 ? 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)' : 'white',
+              color: activeFilterCount > 0 ? 'white' : '#374151',
+              border: activeFilterCount > 0 ? 'none' : '2px solid #E5E7EB',
+              fontSize: 'clamp(12px, 3vw, 14px)', fontWeight: '700', cursor: 'pointer',
+              WebkitTapHighlightColor: 'transparent', fontFamily: 'inherit',
+            }}
+          >
+            ⚙ {isHe ? 'סינון' : 'Filter'}
+            {activeFilterCount > 0 && (
+              <span style={{ background: 'rgba(255,255,255,0.3)', borderRadius: '999px', padding: '1px 8px', fontSize: '11px', fontWeight: '800' }}>
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+          <span style={{ fontSize: 'clamp(12px, 3.2vw, 14px)', color: '#6B7280', fontWeight: '600' }}>
+            📋 {total} {isHe ? 'פעילויות' : 'activities'} · ⭐ {totalPoints} · 👥 {perUser.length}
+          </span>
         </div>
 
-        {/* ── Summary Cards ── */}
-        <div style={{
-          display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)',
-          gap: '10px', marginBottom: '20px',
-        }}>
-          <div style={summaryCardStyle}>
-            <div style={{ fontSize: '24px' }}>📋</div>
-            <div style={{ fontSize: 'clamp(20px, 5vw, 28px)', fontWeight: '900', color: '#1F2937' }}>{total}</div>
-            <div style={{ fontSize: '11px', color: '#6B7280', fontWeight: '600' }}>{isHe ? 'פעילויות' : 'Activities'}</div>
+        {/* ── Error banner ── */}
+        {fetchError && (
+          <div style={{
+            background: 'var(--color-danger-bg)', borderRadius: '10px',
+            padding: '12px 14px', marginBottom: '12px', fontSize: '13px',
+            color: 'var(--color-danger)', fontWeight: '600',
+            display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8,
+          }}>
+            <span>{isHe ? 'לא הצלחנו לטעון את ההיסטוריה. נסו שוב.' : "Couldn't load history. Please try again."}</span>
+            <button
+              onClick={() => fetchHistory()}
+              style={{ background: 'var(--color-danger)', color: '#fff', border: 'none', borderRadius: 8, padding: '6px 12px', fontWeight: 700, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' }}
+            >
+              {isHe ? 'נסה שוב' : 'Retry'}
+            </button>
           </div>
-          <div style={summaryCardStyle}>
-            <div style={{ fontSize: '24px' }}>⭐</div>
-            <div style={{ fontSize: 'clamp(20px, 5vw, 28px)', fontWeight: '900', color: '#1F2937' }}>{totalPoints}</div>
-            <div style={{ fontSize: '11px', color: '#6B7280', fontWeight: '600' }}>{isHe ? 'נקודות' : 'Points'}</div>
-          </div>
-          <div style={summaryCardStyle}>
-            <div style={{ fontSize: '24px' }}>👥</div>
-            <div style={{ fontSize: 'clamp(20px, 5vw, 28px)', fontWeight: '900', color: '#1F2937' }}>{perUser.length}</div>
-            <div style={{ fontSize: '11px', color: '#6B7280', fontWeight: '600' }}>{isHe ? 'משתתפים' : 'Participants'}</div>
-          </div>
-        </div>
+        )}
 
         {/* ── View Tabs ── */}
         <div style={{
@@ -392,7 +446,7 @@ export default function HistoryPage() {
                                 <div style={{ fontSize: '11px', color: '#9CA3AF', marginTop: '1px' }}>
                                   {ev.recordedBy.name || ev.recordedBy.email} · {formatTime(ev.occurredAt)}
                                   {ev.activity?.category && (
-                                    <> · {ev.activity.category.icon || '📁'} {ev.activity.category.name}</>
+                                    <> · <IconDisplay icon={ev.activity.category.icon || '📁'} size={13} style={{ verticalAlign: 'middle' }} /> {ev.activity.category.name}</>
                                   )}
                                 </div>
                               </div>
@@ -416,6 +470,24 @@ export default function HistoryPage() {
                                   ) : null
                                 } catch { return null }
                               })()}
+
+                              {/* Cancel button */}
+                              {canCancelEvent(ev) && (
+                                <button
+                                  onClick={e => cancelEvent(ev, e)}
+                                  disabled={reverting === ev.id}
+                                  title={isHe ? 'בטל פעילות' : 'Cancel activity'}
+                                  style={{
+                                    flexShrink: 0, background: 'none', border: '1px solid #FCA5A5',
+                                    borderRadius: '8px', color: '#EF4444', fontSize: '11px',
+                                    fontWeight: '700', padding: '3px 8px', cursor: reverting === ev.id ? 'not-allowed' : 'pointer',
+                                    opacity: reverting === ev.id ? 0.5 : 1,
+                                    WebkitTapHighlightColor: 'transparent',
+                                  }}
+                                >
+                                  {reverting === ev.id ? '⏳' : (isHe ? 'ביטול' : 'Undo')}
+                                </button>
+                              )}
                             </div>
                           ))}
                         </div>
@@ -520,8 +592,8 @@ export default function HistoryPage() {
                       <div style={{ fontSize: 'clamp(14px, 3.5vw, 16px)', fontWeight: '800', color: '#1F2937' }}>
                         {ta.activity?.name || '?'}
                       </div>
-                      <div style={{ fontSize: '12px', color: '#9CA3AF', marginTop: '2px' }}>
-                        {ta.activity?.category?.icon} {ta.activity?.category?.name}
+                      <div style={{ fontSize: '12px', color: '#9CA3AF', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        {ta.activity?.category?.icon && <IconDisplay icon={ta.activity.category.icon} size={13} />} {ta.activity?.category?.name}
                       </div>
                     </div>
 
@@ -622,13 +694,77 @@ export default function HistoryPage() {
                   )
                 } catch { return null }
               })()}
+
+              {canCancelEvent(detailModal) && (
+                <button
+                  onClick={() => cancelEvent(detailModal)}
+                  disabled={reverting === detailModal.id}
+                  style={{
+                    width: '100%', padding: '12px',
+                    background: reverting === detailModal.id ? '#F3F4F6' : '#FEF2F2',
+                    border: '2px solid #FCA5A5', borderRadius: '12px',
+                    color: '#EF4444', fontSize: '14px', fontWeight: '700',
+                    cursor: reverting === detailModal.id ? 'not-allowed' : 'pointer',
+                    opacity: reverting === detailModal.id ? 0.6 : 1,
+                    marginTop: '4px',
+                  }}
+                >
+                  {reverting === detailModal.id ? '⏳' : (isHe ? 'ביטול פעילות' : 'Undo Activity')}
+                </button>
+              )}
             </div>
           </div>
         </div>
       )}
 
-      {/* ── Bottom Navigation ── */}
-      <BottomNav router={router} lang={lang} sessionUser={sessionUser} />
+      {/* ── Filter Sheet ── */}
+      <Sheet open={showFilterSheet} onClose={() => setShowFilterSheet(false)} title={isHe ? '⚙ סינון' : '⚙ Filter'}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div>
+            <label style={{ fontSize: '12px', color: '#6B7280', fontWeight: 600, display: 'block', marginBottom: 4 }}>
+              {isHe ? 'משתמש' : 'User'}
+            </label>
+            <select value={filterUser} onChange={e => setFilterUser(e.target.value)} style={selectStyle}>
+              <option value="">{isHe ? '👤 כל המשתמשים' : '👤 All users'}</option>
+              {members.map(m => (
+                <option key={m.id} value={m.id}>{m.name || m.email}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label style={{ fontSize: '12px', color: '#6B7280', fontWeight: 600, display: 'block', marginBottom: 4 }}>
+              {isHe ? 'קטגוריה' : 'Category'}
+            </label>
+            <select value={filterCategory} onChange={e => { setFilterCategory(e.target.value); setFilterActivity('') }} style={selectStyle}>
+              <option value="">{isHe ? '📁 כל הקטגוריות' : '📁 All categories'}</option>
+              {categories.map(c => (
+                <option key={c.id} value={c.id}>{isImageIcon(c.icon) ? '📁' : (c.icon || '📁')} {c.name}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label style={{ fontSize: '12px', color: '#6B7280', fontWeight: 600, display: 'block', marginBottom: 4 }}>
+              {isHe ? 'פעילות' : 'Activity'}
+            </label>
+            <select value={filterActivity} onChange={e => setFilterActivity(e.target.value)} style={selectStyle}>
+              <option value="">{isHe ? '⭐ כל הפעילויות' : '⭐ All activities'}</option>
+              {filteredActivities.map(a => (
+                <option key={a.id} value={a.id}>{isImageIcon(a.icon) ? '⭐' : (a.icon || '⭐')} {a.name}</option>
+              ))}
+            </select>
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {activeFilterCount > 0 && (
+              <Button variant="secondary" onClick={() => { setFilterUser(''); setFilterCategory(''); setFilterActivity('') }} style={{ flex: 1 }}>
+                {isHe ? 'נקה סינון' : 'Clear filters'}
+              </Button>
+            )}
+            <Button onClick={() => setShowFilterSheet(false)} style={{ flex: 1 }}>
+              {isHe ? 'סגור' : 'Done'}
+            </Button>
+          </div>
+        </div>
+      </Sheet>
     </div>
   )
 }
@@ -642,42 +778,6 @@ function InfoPill({ icon, label, value }: { icon: string; label: string; value: 
   )
 }
 
-function BottomNav({ router, lang, sessionUser }: { router: any; lang: string; sessionUser: any }) {
-  const isManager = sessionUser?.role === 'ADMIN' || sessionUser?.role === 'MANAGER'
-  const isHe = lang === 'he'
-  return (
-    <div style={{
-      position: 'fixed', bottom: 0, left: 0, right: 0,
-      background: 'white', borderTop: '1px solid #E5E7EB',
-      padding: 'clamp(8px, 2vw, 10px) 0',
-      boxShadow: '0 -4px 16px rgba(0,0,0,0.08)', zIndex: 100,
-    }}>
-      <div style={{ maxWidth: '600px', margin: '0 auto', display: 'flex', justifyContent: 'space-around', alignItems: 'center' }}>
-        {[
-          { path: '/', icon: '🏠', label: t(lang as any, 'navHome') },
-          { path: '/history', icon: '📜', label: isHe ? 'היסטוריה' : 'History' },
-          { path: '/leaderboard', icon: '🏆', label: t(lang as any, 'navRankings') },
-          { path: '/users', icon: '👥', label: t(lang as any, 'navFamily') },
-          ...(isManager ? [{ path: '/admin', icon: '⚙️', label: t(lang as any, 'navManage') }] : []),
-        ].map(item => (
-          <button key={item.path} onClick={() => router.push(item.path)}
-            style={{
-              background: 'none', border: 'none', cursor: 'pointer',
-              display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px',
-              padding: '6px clamp(8px, 2vw, 16px)', minHeight: '48px', minWidth: '48px',
-              color: item.path === '/history' ? '#667eea' : '#9CA3AF',
-              fontWeight: item.path === '/history' ? '800' : '600',
-              fontSize: 'clamp(10px, 2.5vw, 12px)',
-              WebkitTapHighlightColor: 'transparent',
-            }}>
-            <span style={{ fontSize: 'clamp(20px, 5vw, 24px)' }}>{item.icon}</span>
-            {item.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
 
 const selectStyle: React.CSSProperties = {
   padding: '10px 12px',
@@ -692,13 +792,4 @@ const selectStyle: React.CSSProperties = {
   outline: 'none',
   boxSizing: 'border-box' as const,
   width: '100%',
-}
-
-const summaryCardStyle: React.CSSProperties = {
-  background: 'white',
-  borderRadius: '14px',
-  padding: 'clamp(12px, 3vw, 16px)',
-  textAlign: 'center' as const,
-  border: '2px solid #E5E7EB',
-  boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
 }

@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { useLang } from '@/lib/language-context'
 import { t, type Lang } from '@/lib/i18n'
+import Sheet from '@/components/ui/Sheet'
 
 type AppNotification = {
   id: string
@@ -15,6 +16,7 @@ type AppNotification = {
 }
 
 const POLL_MS = 30_000
+export const NOTIFICATIONS_REFRESH_EVENT = 'notifications:refresh'
 
 function timeAgo(lang: Lang, iso: string) {
   const mins = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000)
@@ -25,16 +27,24 @@ function timeAgo(lang: Lang, iso: string) {
   return t(lang, 'notificationsDaysAgo')(Math.floor(hours / 24))
 }
 
-function iconFor(type: string) {
-  switch (type) {
-    case 'POINTS_ADDED': return '⭐'
-    case 'POINTS_REMOVED': return '↩️'
-    case 'TASK_ASSIGNED': return '📋'
-    case 'TASK_COMPLETED': return '✅'
-    case 'TASK_UNCOMPLETED': return '🔄'
-    case 'SENT_CONFIRMATION': return '📤'
-    default: return '🔔'
-  }
+const ICONS: Record<string, string> = {
+  POINTS_ADDED: '⭐',
+  POINTS_REMOVED: '↩️',
+  TASK_ASSIGNED: '📋',
+  TASK_COMPLETED: '✅',
+  TASK_UNCOMPLETED: '🔄',
+  WALLET_CREDIT: '💰',
+  WALLET_DEBIT: '💸',
+  WALLET_RECURRING: '🔁',
+  WALLET_TX_CANCELLED: '↩️',
+  WALLET_REQUEST_CREATED: '🙋',
+  WALLET_REQUEST_APPROVED: '✅',
+  WALLET_REQUEST_DENIED: '❌',
+  SENT_CONFIRMATION: '📤',
+}
+
+export function refreshNotifications() {
+  window.dispatchEvent(new Event(NOTIFICATIONS_REFRESH_EVENT))
 }
 
 export default function NotificationBell() {
@@ -56,13 +66,12 @@ export default function NotificationBell() {
   useEffect(() => {
     load()
     const id = setInterval(load, POLL_MS)
-    const onFocus = () => load()
-    window.addEventListener('focus', onFocus)
-    window.addEventListener('notifications:refresh', onFocus)
+    window.addEventListener('focus', load)
+    window.addEventListener(NOTIFICATIONS_REFRESH_EVENT, load)
     return () => {
       clearInterval(id)
-      window.removeEventListener('focus', onFocus)
-      window.removeEventListener('notifications:refresh', onFocus)
+      window.removeEventListener('focus', load)
+      window.removeEventListener(NOTIFICATIONS_REFRESH_EVENT, load)
     }
   }, [load])
 
@@ -89,107 +98,71 @@ export default function NotificationBell() {
         aria-label={t(lang, 'notificationsTitle')}
         style={{
           position: 'relative',
-          padding: '10px 14px',
+          width: 44, height: 44,
           background: 'rgba(255,255,255,0.2)',
-          border: '2px solid rgba(255,255,255,0.4)',
-          borderRadius: '12px',
-          color: 'white',
-          fontSize: 'clamp(12px, 3vw, 14px)',
-          fontWeight: '700',
-          cursor: 'pointer',
+          border: '1.5px solid rgba(255,255,255,0.4)',
+          borderRadius: 'var(--radius-sm, 12px)',
+          color: '#fff', fontSize: 20, cursor: 'pointer',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
           WebkitTapHighlightColor: 'transparent',
         }}
       >
         🔔
         {unread > 0 && (
           <span style={{
-            position: 'absolute', top: '-6px', insetInlineEnd: '-6px',
-            minWidth: '20px', height: '20px', padding: '0 5px', boxSizing: 'border-box',
-            background: '#ef4444', color: 'white', borderRadius: '10px',
-            fontSize: '11px', fontWeight: '800', lineHeight: '20px', textAlign: 'center',
-            border: '2px solid white',
+            position: 'absolute', top: -6, insetInlineEnd: -6,
+            minWidth: 20, height: 20, padding: '0 5px', boxSizing: 'border-box',
+            background: 'var(--color-danger)', color: '#fff', borderRadius: 10,
+            fontSize: 11, fontWeight: 800, lineHeight: '17px', textAlign: 'center',
+            border: '1.5px solid #fff',
           }}>
             {unread > 9 ? '9+' : unread}
           </span>
         )}
       </button>
 
-      {open && (
-        <div
-          onClick={closePanel}
-          style={{
-            position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 1000,
-            display: 'flex', alignItems: 'flex-start', justifyContent: 'center',
-            padding: 'clamp(12px, 4vw, 40px) 16px',
-          }}
-        >
-          <div
-            onClick={e => e.stopPropagation()}
-            dir={lang === 'he' ? 'rtl' : 'ltr'}
-            style={{
-              background: 'white', color: '#1f2937', borderRadius: '18px',
-              width: '100%', maxWidth: '480px', maxHeight: '80vh',
-              display: 'flex', flexDirection: 'column',
-              boxShadow: '0 20px 50px rgba(0,0,0,0.3)', overflow: 'hidden',
-            }}
-          >
-            <div style={{
-              display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-              padding: '16px 18px', borderBottom: '1px solid #e5e7eb',
-            }}>
-              <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800 }}>{t(lang, 'notificationsTitle')}</h2>
-              <button
-                onClick={closePanel}
-                style={{
-                  background: '#f3f4f6', border: 'none', borderRadius: '10px',
-                  padding: '8px 12px', fontSize: '13px', fontWeight: 700, cursor: 'pointer', color: '#374151',
-                }}
-              >
-                {t(lang, 'notificationsClose')}
-              </button>
-            </div>
-
-            <div style={{ overflowY: 'auto', padding: '8px 0' }}>
-              {items.length === 0 && (
-                <div style={{ padding: '32px 16px', textAlign: 'center', color: '#6b7280', fontSize: '14px' }}>
-                  {t(lang, 'notificationsEmpty')}
-                </div>
-              )}
-              {items.map(n => {
-                const title = lang === 'he' ? (n.titleHe || n.title) : n.title
-                const message = lang === 'he' ? (n.messageHe || n.message) : n.message
-                const isSent = n.type === 'SENT_CONFIRMATION'
-                return (
-                  <div key={n.id} style={{
-                    display: 'flex', gap: '12px', padding: '12px 18px',
-                    background: n.isRead ? 'transparent' : '#eef2ff',
-                    borderInlineStart: n.isRead ? '4px solid transparent' : '4px solid #667eea',
-                  }}>
-                    <div style={{ fontSize: '22px', lineHeight: 1.2 }}>{iconFor(n.type)}</div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'baseline' }}>
-                        <div style={{ fontWeight: 800, fontSize: '14px' }}>{title}</div>
-                        <div style={{ fontSize: '11px', color: '#9ca3af', whiteSpace: 'nowrap' }}>{timeAgo(lang, n.createdAt)}</div>
+      <Sheet open={open} onClose={closePanel} title={t(lang, 'notificationsTitle')}>
+        {items.length === 0 ? (
+          <div style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--color-muted)', fontSize: 14 }}>
+            {t(lang, 'notificationsEmpty')}
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {items.map(n => {
+              const title = lang === 'he' ? (n.titleHe || n.title) : n.title
+              const message = lang === 'he' ? (n.messageHe || n.message) : n.message
+              const isSent = n.type === 'SENT_CONFIRMATION'
+              return (
+                <div key={n.id} style={{
+                  display: 'flex', gap: 12, padding: '12px 14px',
+                  borderRadius: 'var(--radius-sm, 12px)',
+                  background: n.isRead ? 'var(--color-surface)' : '#EEF2FF',
+                  borderInlineStart: `4px solid ${n.isRead ? 'transparent' : 'var(--color-brand)'}`,
+                }}>
+                  <div style={{ fontSize: 22, lineHeight: 1.2 }} aria-hidden="true">{ICONS[n.type] || '🔔'}</div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline' }}>
+                      <div style={{ fontWeight: 800, fontSize: 14, color: 'var(--color-ink)' }}>{title}</div>
+                      <div style={{ fontSize: 11, color: 'var(--color-muted)', whiteSpace: 'nowrap' }}>{timeAgo(lang, n.createdAt)}</div>
+                    </div>
+                    {isSent && (
+                      <div style={{ fontSize: 11, color: 'var(--color-brand)', fontWeight: 700, marginTop: 2 }}>
+                        {t(lang, 'notificationsSentLabel')}
                       </div>
-                      {isSent && (
-                        <div style={{ fontSize: '11px', color: '#667eea', fontWeight: 700, marginTop: '2px' }}>
-                          {t(lang, 'notificationsSentLabel')}
-                        </div>
-                      )}
-                      <div style={{
-                        fontSize: '13px', color: '#4b5563', marginTop: '4px', wordBreak: 'break-word',
-                        ...(isSent ? { background: '#f9fafb', borderRadius: '8px', padding: '6px 8px', fontStyle: 'italic' } : {}),
-                      }}>
-                        {message}
-                      </div>
+                    )}
+                    <div style={{
+                      fontSize: 13, color: 'var(--color-ink)', opacity: 0.85, marginTop: 4, wordBreak: 'break-word', lineHeight: 1.5,
+                      ...(isSent ? { background: 'var(--color-card)', borderRadius: 8, padding: '6px 8px', fontStyle: 'italic' } : {}),
+                    }}>
+                      {message}
                     </div>
                   </div>
-                )
-              })}
-            </div>
+                </div>
+              )
+            })}
           </div>
-        </div>
-      )}
+        )}
+      </Sheet>
     </>
   )
 }
