@@ -1,8 +1,8 @@
 import { NextApiRequest, NextApiResponse } from 'next'
 import prisma from '../../../lib/prisma'
-import { withLogging } from '../../../lib/withLogging'
+import { HouseholdUser, withHousehold } from '../../../lib/withAuth'
 
-async function handler(req: NextApiRequest, res: NextApiResponse){
+async function handler(req: NextApiRequest, res: NextApiResponse, { householdId }: HouseholdUser){
   try{
     if (req.method === 'GET'){
       const today = new Date()
@@ -10,12 +10,12 @@ async function handler(req: NextApiRequest, res: NextApiResponse){
       const tomorrow = new Date(today)
       tomorrow.setDate(tomorrow.getDate() + 1)
 
-      const { householdId, recordedById } = req.query
+      const { recordedById } = req.query
 
       const where: any = {
+        householdId,
         occurredAt: { gte: today, lt: tomorrow }
       }
-      if (householdId) where.householdId = String(householdId)
       if (recordedById) where.recordedById = String(recordedById)
 
       const events = await prisma.event.findMany({
@@ -42,4 +42,4 @@ async function handler(req: NextApiRequest, res: NextApiResponse){
   }
 }
 
-export default withLogging(handler)
+export default withHousehold(handler)

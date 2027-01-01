@@ -1,8 +1,11 @@
 import { NextApiRequest, NextApiResponse } from 'next'
 import prisma from '../../../lib/prisma'
 import bcrypt from 'bcryptjs'
+import { rateLimit } from '../../../lib/rateLimit'
+import { withLogging } from '../../../lib/withLogging'
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+async function handler(req: NextApiRequest, res: NextApiResponse) {
+  if (rateLimit(req, res, { max: 20, windowMs: 60_000, keyPrefix: 'auth-setup' })) return
   try {
     if (req.method === 'GET') {
       const { token } = req.query
@@ -17,7 +20,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     if (req.method === 'POST') {
       const { token, password } = req.body
       if (!token || !password) return res.status(400).json({ error: 'Token and password required' })
-      if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' })
+      if (typeof password !== 'string' || password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' })
 
       const user = await prisma.user.findUnique({ where: { setupToken: String(token) } })
       if (!user) return res.status(404).json({ error: 'Invalid or expired setup link' })
@@ -37,3 +40,5 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     res.status(500).json({ error: 'Server error' })
   }
 }
+
+export default withLogging(handler)

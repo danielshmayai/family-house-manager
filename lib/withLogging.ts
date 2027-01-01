@@ -8,7 +8,8 @@ type Handler = (req: NextApiRequest, res: NextApiResponse) => Promise<any> | any
 export function withLogging(handler: Handler): Handler {
   return async (req: NextApiRequest, res: NextApiResponse) => {
     const start = Date.now()
-    const { method, url } = req
+    const { method } = req
+    const url = req.url?.split('?')[0] // the query string can carry one-time tokens
 
     // Intercept res.status() and res.end() / res.json() to capture status code
     const originalStatus = res.status.bind(res)

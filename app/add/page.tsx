@@ -81,16 +81,6 @@ export default function QuickCompletePage(){
         points: selectedActivity.defaultPoints
       }
 
-      // Get household ID
-      let householdId = (session.user as any).householdId
-      if (!householdId) {
-        const userRes = await fetch(`/api/users?id=${(session.user as any).id}`)
-        const userData = await userRes.json()
-        householdId = Array.isArray(userData) ? userData[0]?.householdId : userData?.householdId
-      }
-      
-      if (householdId) payload.householdId = householdId
-
       if (note) {
         payload.metadata = JSON.stringify({ note })
       }

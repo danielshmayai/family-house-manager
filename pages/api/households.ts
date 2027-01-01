@@ -1,19 +1,16 @@
 import { NextApiRequest, NextApiResponse } from 'next'
 import prisma from '../../lib/prisma'
 import { v4 as uuidv4 } from 'uuid'
-import { getSessionUser } from '../../lib/apiAuth'
+import { HouseholdUser, requireManager, withHousehold } from '../../lib/withAuth'
+import { rateLimit } from '../../lib/rateLimit'
 import { sendApprovalRequestEmail } from '../../lib/email'
 import { PRODUCT_ADMIN_EMAIL } from '../../lib/productAdmin'
-import { withLogging } from '../../lib/withLogging'
 
-async function handler(req: NextApiRequest, res: NextApiResponse){
+async function handler(req: NextApiRequest, res: NextApiResponse, sessionUser: HouseholdUser){
   try{
     if (req.method === 'DELETE') {
-      const sessionUser = await getSessionUser(req, res)
-      if (!sessionUser) return res.status(401).json({ error: 'Unauthorized' })
       if (sessionUser.role !== 'ADMIN') return res.status(403).json({ error: 'Only admin can delete the household' })
       const householdId = sessionUser.householdId
-      if (!householdId) return res.status(400).json({ error: 'No household found' })
 
       // Delete in correct FK order
       await prisma.event.deleteMany({ where: { householdId } })
@@ -49,36 +46,19 @@ async function handler(req: NextApiRequest, res: NextApiResponse){
     }
 
     if (req.method === 'POST'){
-      const { name, createdById, action, householdId, email } = req.body
-      
-      // Generate invite code for existing household
-      if (action === 'generateInvite') {
-        if (!householdId) return res.status(400).json({ error: 'householdId required' })
-        
-        const code = uuidv4().substring(0, 8).toUpperCase()
-        const invite = await prisma.invite.create({ 
-          data: { 
-            householdId, 
-            code, 
-            createdById: createdById || 'system',
-            expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7 days
-          } 
-        })
-        return res.json({ code: invite.code, expiresAt: invite.expiresAt })
-      }
-      
-      // Create new household
-      const h = await prisma.household.create({ data: { name } })
-      // create invite code
-      const code = uuidv4()
-      await prisma.invite.create({ data: { householdId: h.id, code, createdById } })
-      return res.json({ household: h, inviteCode: code })
-    }
+      if (rateLimit(req, res, { max: 10, windowMs: 60_000, keyPrefix: 'household-invite' })) return
+      if (!requireManager(sessionUser, res)) return
+      if (req.body?.action !== 'generateInvite') return res.status(400).json({ error: 'Unknown action' })
 
-    if (req.method === 'GET'){
-      const { id } = req.query
-      const h = await prisma.household.findUnique({ where: { id: String(id) }, include: { members: true } })
-      return res.json(h)
+      const invite = await prisma.invite.create({
+        data: {
+          householdId: sessionUser.householdId,
+          code: uuidv4().substring(0, 8).toUpperCase(),
+          createdById: sessionUser.id,
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7 days
+        }
+      })
+      return res.json({ code: invite.code, expiresAt: invite.expiresAt })
     }
 
     res.status(405).end()
@@ -88,4 +68,4 @@ async function handler(req: NextApiRequest, res: NextApiResponse){
   }
 }
 
-export default withLogging(handler)
+export default withHousehold(handler)

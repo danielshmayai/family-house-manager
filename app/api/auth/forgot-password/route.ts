@@ -1,51 +1,51 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { randomInt } from 'crypto'
 import prisma from '@/lib/prisma'
 import { sendPasswordResetEmail, emailConfigured } from '@/lib/email'
+import { clientIp, hitRateLimit } from '@/lib/rateLimit'
 
-function generateCode(): string {
-  return Math.floor(100000 + Math.random() * 900000).toString()
-}
+const HOUR_MS = 60 * 60_000
+const CODE_TTL_MS = 15 * 60_000
 
 export async function POST(req: NextRequest) {
   try {
-    const { email } = await req.json()
-    if (!email) return NextResponse.json({ error: 'Email required' }, { status: 400 })
+    const { email: rawEmail } = await req.json()
+    if (!rawEmail || typeof rawEmail !== 'string') {
+      return NextResponse.json({ error: 'Email required' }, { status: 400 })
+    }
+    const email = rawEmail.toLowerCase().trim()
 
-    const user = await prisma.user.findUnique({ where: { email: email.toLowerCase().trim() } })
-
-    // Always respond success to avoid leaking which emails are registered
-    if (!user) {
-      return NextResponse.json({ success: true, emailSent: false })
+    if (
+      hitRateLimit(`forgot-ip:${clientIp(req.headers)}`, { max: 20, windowMs: HOUR_MS }) ||
+      hitRateLimit(`forgot:${email}`, { max: 5, windowMs: HOUR_MS })
+    ) {
+      return NextResponse.json({ error: 'Too many requests, please try again later' }, { status: 429 })
     }
 
-    const code = generateCode()
-    const expiresAt = new Date(Date.now() + 15 * 60 * 1000) // 15 min
+    const user = await prisma.user.findUnique({ where: { email } })
+    if (user) {
+      const code = randomInt(100_000, 1_000_000).toString()
 
-    // Invalidate any existing password-reset codes for this email
-    await prisma.otpCode.updateMany({
-      where: { email: user.email, type: 'password-reset', used: false },
-      data: { used: true },
-    })
+      // Only the newest code may be used
+      await prisma.$transaction([
+        prisma.otpCode.updateMany({
+          where: { email: user.email, type: 'password-reset', used: false },
+          data: { used: true },
+        }),
+        prisma.otpCode.create({
+          data: { email: user.email, code, type: 'password-reset', expiresAt: new Date(Date.now() + CODE_TTL_MS) },
+        }),
+      ])
 
-    await prisma.otpCode.create({
-      data: { email: user.email, code, type: 'password-reset', expiresAt },
-    })
-
-    // Try to send email — if it fails (e.g. sender domain not verified,
-    // or Resend only allows owner email with onboarding@resend.dev),
-    // fall back to returning the code directly in the response.
-    let emailSent = false
-    if (emailConfigured) {
       try {
         await sendPasswordResetEmail(user.email, code)
-        emailSent = true
       } catch (emailErr) {
         console.error('[forgot-password] Email send failed:', emailErr)
-        // emailSent stays false — code is returned below
       }
     }
 
-    return NextResponse.json({ success: true, emailSent })
+    // Same answer whether or not the account exists, so emails can't be enumerated
+    return NextResponse.json({ success: true, emailSent: emailConfigured })
   } catch (err) {
     console.error('[forgot-password]', err)
     return NextResponse.json({ error: 'Server error' }, { status: 500 })

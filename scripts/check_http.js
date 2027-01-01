@@ -1,6 +1,6 @@
 const http = require('http')
 const port = process.argv[2] ? Number(process.argv[2]) : 3000
-const options = { host: '127.0.0.1', port, path: '/api/tasks', method: 'GET' }
+const options = { host: '127.0.0.1', port, path: '/api/health', method: 'GET' }
 const req = http.request(options, res => {
   console.log('status', res.statusCode)
   res.setEncoding('utf8')

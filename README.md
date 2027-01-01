@@ -48,16 +48,16 @@ Tests all backend endpoints including user registration, authentication, tasks, 
 **Run tests (Windows):**
 
 ```bash
-# Using batch script (starts server automatically):
-cmd /c run-tests.bat
+# Unit and integration tests (no server needed):
+npm test
 
-# Or manually:
+# UI scripts:
 # Terminal 1 - Start server:
 set DATABASE_URL=file:./dev.db
 npm run dev
 
 # Terminal 2 - Run tests:
-node tests/api.test.js
+node tests/ui_smoke.test.js
 ```
 
 **Test Coverage:**
