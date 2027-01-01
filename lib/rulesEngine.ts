@@ -1,6 +1,6 @@
 import prisma from './prisma'
 import { Event as EventModel } from '@prisma/client'
-import { startOfDay, subDays, isSameDay } from 'date-fns'
+import { localDate, startOfLocalDay } from './localTime'
 
 export type PointsResult = {
   userId: string
@@ -49,48 +49,23 @@ export function pointsForEvent(e: EventModel): number {
 
 /** Compute consecutive-day streak for a user by looking at event history */
 export async function computeStreakForUser(userId: string, householdId: string): Promise<number> {
-  // Fetch last 90 days of events to compute streak
-  const since = subDays(new Date(), 90)
   const events = await prisma.event.findMany({
     where: {
       recordedById: userId,
       householdId,
-      occurredAt: { gte: since },
+      occurredAt: { gte: startOfLocalDay(-90) },
       activityId: { not: null }
     },
-    orderBy: { occurredAt: 'desc' },
     select: { occurredAt: true }
   })
+  const activeDays = new Set(events.map((e: { occurredAt: Date }) => localDate(e.occurredAt)))
 
-  if (events.length === 0) return 0
-
-  // Get unique days (normalized to start of day)
-  const uniqueDays = new Set<string>()
-  for (const e of events) {
-    uniqueDays.add(startOfDay(new Date(e.occurredAt)).toISOString())
+  // A day with nothing recorded yet does not break the streak until it is over
+  let daysAgo = activeDays.has(localDate(startOfLocalDay())) ? 0 : 1
+  let streak = 0
+  while (activeDays.has(localDate(startOfLocalDay(-daysAgo)))) {
+    streak++
+    daysAgo++
   }
-
-  const sortedDays = Array.from(uniqueDays)
-    .map(d => new Date(d))
-    .sort((a, b) => b.getTime() - a.getTime())
-
-  // Check if today or yesterday has activity (streak must be current)
-  const today = startOfDay(new Date())
-  const yesterday = startOfDay(subDays(new Date(), 1))
-  if (!isSameDay(sortedDays[0], today) && !isSameDay(sortedDays[0], yesterday)) {
-    return 0
-  }
-
-  // Count consecutive days
-  let streak = 1
-  for (let i = 1; i < sortedDays.length; i++) {
-    const expected = startOfDay(subDays(sortedDays[0], i))
-    if (isSameDay(sortedDays[i], expected)) {
-      streak++
-    } else {
-      break
-    }
-  }
-
   return streak
 }

@@ -33,6 +33,8 @@ model User {
   wallet          Wallet?
   walletRequests  WalletRequest[]
   notifications   Notification[]
+
+  @@index([householdId])
 }
 
 model Household {
@@ -70,11 +72,14 @@ model Category {
   color       String?
   position    Int        @default(0)
   isActive    Boolean    @default(true)
+  archivedAt  DateTime?  // deleted by the family; kept so history and points survive
   householdId String?
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
   activities  Activity[]
   household   Household? @relation(fields: [householdId], references: [id])
+
+  @@index([householdId])
 }
 
 model Activity {
@@ -89,6 +94,7 @@ model Activity {
   frequency     String     @default("DAILY")
   position      Int        @default(0)
   isActive      Boolean    @default(true)
+  archivedAt    DateTime?  // deleted by the family; kept so history and points survive
   requiresNote  Boolean    @default(false)
   requiresPhoto Boolean    @default(false)
   config        String?
@@ -97,6 +103,8 @@ model Activity {
   updatedAt     DateTime   @updatedAt
   events        Event[]
   userTasks     UserTask[]
+
+  @@index([categoryId])
 }
 
 model Task {
@@ -122,10 +130,14 @@ model Event {
   householdId  String
   household    Household @relation(fields: [householdId], references: [id])
   taskId       String?
+  userTaskId   String?   @unique // the UserTask this event paid for; one payment per task
   activityId   String?
   activity     Activity? @relation(fields: [activityId], references: [id])
   points       Int       @default(0)
   metadata     String?
+
+  @@index([householdId, occurredAt])
+  @@index([recordedById, activityId, occurredAt])
 }
 
 model UserTask {
@@ -139,6 +151,7 @@ model UserTask {
   householdId  String
   isCompleted  Boolean   @default(false)
   completedAt  DateTime?
+  bonusEventId String?   // the all-tasks-done bonus this task counted towards
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
@@ -146,6 +159,9 @@ model UserTask {
   assignedBy   User      @relation("TasksAssignedBy", fields: [assignedById], references: [id], onDelete: Cascade)
   assignedTo   User      @relation("TasksAssignedTo", fields: [assignedToId], references: [id], onDelete: Cascade)
   household    Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([assignedToId, isCompleted])
+  @@index([householdId])
 }
 
 model BugReport {
@@ -166,6 +182,8 @@ model OtpCode {
   expiresAt DateTime
   used      Boolean  @default(false)
   createdAt DateTime @default(now())
+
+  @@index([email])
 }
 
 model Wallet {
@@ -188,6 +206,8 @@ model WalletTransaction {
   pointsUsed  Int?
   createdById String
   createdAt   DateTime @default(now())
+
+  @@index([walletId, createdAt])
 }
 
 model WalletRequest {
@@ -202,6 +222,9 @@ model WalletRequest {
   createdAt    DateTime  @default(now())
   user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   household    Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, status])
+  @@index([userId])
 }
 
 model RecurringPayment {
@@ -217,6 +240,9 @@ model RecurringPayment {
   createdAt   DateTime  @default(now())
   lastPaidAt  DateTime?
   nextPayAt   DateTime
+
+  @@index([isActive, nextPayAt])
+  @@index([householdId])
 }
 
 model Notification {

@@ -4,7 +4,7 @@ import { HouseholdUser, requireManager, withHousehold } from '@/lib/withAuth'
 
 /** True when the activity's category belongs to the household; otherwise responds 404. */
 async function ownsActivity(id: string, householdId: string, res: NextApiResponse): Promise<boolean> {
-  const activity = await prisma.activity.findFirst({ where: { id, category: { householdId } }, select: { id: true } })
+  const activity = await prisma.activity.findFirst({ where: { id, archivedAt: null, category: { householdId } }, select: { id: true } })
   if (activity) return true
   res.status(404).json({ error: 'Activity not found' })
   return false
@@ -29,6 +29,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse, user: Househol
       }
 
       const where: any = {
+        archivedAt: null,
         category: { OR: [{ householdId }, { householdId: null }] }
       }
       if (categoryId) where.categoryId = String(categoryId)
@@ -77,7 +78,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse, user: Househol
       }
 
       const category = await prisma.category.findFirst({
-        where: { id: String(categoryId), householdId },
+        where: { id: String(categoryId), householdId, archivedAt: null },
         select: { id: true }
       })
       if (!category) return res.status(404).json({ error: 'Category not found' })
@@ -170,20 +171,13 @@ async function handler(req: NextApiRequest, res: NextApiResponse, user: Househol
       const activityId = String(id)
       if (!(await ownsActivity(activityId, householdId, res))) return
 
-      // First, delete all events referencing this activity (cascade effect on scoring)
-      const deletedEvents = await prisma.event.deleteMany({
-        where: { activityId }
+      // Past completions are the family's points ledger, so the activity is only hidden
+      await prisma.activity.update({
+        where: { id: activityId },
+        data: { archivedAt: new Date(), isActive: false }
       })
 
-      // Then delete the activity itself
-      await prisma.activity.delete({
-        where: { id: activityId }
-      })
-
-      return res.status(200).json({
-        success: true,
-        cascaded: { eventsDeleted: deletedEvents.count }
-      })
+      return res.status(200).json({ success: true })
     } catch (error: any) {
       console.error('DELETE /api/activities error:', error)
       return res.status(500).json({ error: 'server error' })

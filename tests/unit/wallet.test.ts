@@ -357,7 +357,6 @@ describe('PUT /api/wallet/request/[id]', () => {
     prismaMock.walletRequest.findUnique.mockResolvedValue({ id: 'wr1', status: 'PENDING', householdId: 'hh1', userId: 'u1', amount: 50, description: 'pizza' })
     prismaMock.wallet.upsert.mockResolvedValue({ id: 'w1', userId: 'u1', balance: 75.50 })
     prismaMock.wallet.findUnique.mockResolvedValue({ id: 'w1', userId: 'u1', balance: 75.50 })
-    prismaMock.$transaction.mockResolvedValue([{}, {}])
     const { status, data } = await callWalletRequestReview('wr1', { action: 'APPROVE' })
     expect(status).toBe(200)
     expect(data.status).toBe('APPROVED')

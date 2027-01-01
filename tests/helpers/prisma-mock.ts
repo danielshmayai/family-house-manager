@@ -2,7 +2,7 @@ import { vi } from 'vitest'
 
 /** Returns a fresh Prisma mock. Call this inside beforeEach to get a clean slate. */
 export function createPrismaMock() {
-  return {
+  const mock = {
     user: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
@@ -23,6 +23,7 @@ export function createPrismaMock() {
       update: vi.fn(),
     },
     category: {
+      updateMany: vi.fn(),
       findUnique: vi.fn(),
       findMany: vi.fn(),
       create: vi.fn(),
@@ -30,6 +31,7 @@ export function createPrismaMock() {
       delete: vi.fn(),
     },
     activity: {
+      updateMany: vi.fn(),
       findUnique: vi.fn(),
       findFirst: vi.fn(),
       findMany: vi.fn(),
@@ -39,6 +41,7 @@ export function createPrismaMock() {
       deleteMany: vi.fn(),
     },
     event: {
+      count: vi.fn(),
       findUnique: vi.fn(),
       findMany: vi.fn(),
       findFirst: vi.fn(),
@@ -50,22 +53,6 @@ export function createPrismaMock() {
     task: {
       findUnique: vi.fn(),
       findMany: vi.fn(),
-    },
-    financialAsset: {
-      findUnique: vi.fn(),
-      findMany: vi.fn(),
-      findFirst: vi.fn(),
-      create: vi.fn(),
-      update: vi.fn(),
-      updateMany: vi.fn(),
-      upsert: vi.fn(),
-    },
-    assetSnapshot: {
-      create: vi.fn(),
-    },
-    financialGoal: {
-      findMany: vi.fn(),
-      create: vi.fn(),
     },
     notification: {
       findMany: vi.fn(),
@@ -79,6 +66,8 @@ export function createPrismaMock() {
       updateMany: vi.fn(),
     },
     userTask: {
+      count: vi.fn(),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       findMany: vi.fn(),
       findUnique: vi.fn(),
       create: vi.fn(),
@@ -99,13 +88,17 @@ export function createPrismaMock() {
       delete: vi.fn(),
     },
     walletRequest: {
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       findUnique: vi.fn(),
       findMany: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
     },
-    $transaction: vi.fn(),
+    // Runs callbacks against this same mock, like an interactive transaction
+    $transaction: vi.fn(async (work: any): Promise<any> =>
+      typeof work === 'function' ? work(mock) : Promise.all(work)),
   }
+  return mock
 }
 
 export type PrismaMock = ReturnType<typeof createPrismaMock>

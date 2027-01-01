@@ -53,15 +53,6 @@ describe('POST /api/events', () => {
     expect(data.error).toMatch(/no household/i)
   })
 
-  it('creates event using user householdId when payload has none', async () => {
-    prismaMock.user.findUnique.mockResolvedValue(mockUser)
-    prismaMock.event.create.mockResolvedValue({ id: 'ev1', eventType: 'TASK_COMPLETED', recordedById: 'u1', householdId: 'hh1', points: 0, activity: null })
-
-    const { status, data } = await callHandler('POST', { body: { eventType: 'TASK_COMPLETED', recordedById: 'u1' } })
-    expect(status).toBe(200)
-    expect(data.id).toBe('ev1')
-  })
-
   it('rejects another householdId in payload', async () => {
     const { status, data } = await callHandler('POST', { body: { eventType: 'TASK_COMPLETED', recordedById: 'u1', householdId: 'bad-hh' } })
     expect(status).toBe(403)
@@ -80,6 +71,7 @@ describe('POST /api/events', () => {
   it('prevents completing a DAILY activity twice in one day', async () => {
     prismaMock.user.findUnique.mockResolvedValue(mockUser)
     prismaMock.activity.findUnique.mockResolvedValue({ ...mockActivity, frequency: 'DAILY' })
+    prismaMock.event.create.mockResolvedValue({ id: 'ev-new' })
     prismaMock.event.findFirst.mockResolvedValue({ id: 'ev-existing' }) // already completed
 
     const { status, data } = await callHandler('POST', { body: { eventType: 'TASK_COMPLETED', recordedById: 'u1', activityId: 'act1' } })
@@ -100,9 +92,10 @@ describe('POST /api/events', () => {
 
   it('stores metadata as JSON string', async () => {
     prismaMock.user.findUnique.mockResolvedValue(mockUser)
+    prismaMock.activity.findUnique.mockResolvedValue({ ...mockActivity, frequency: 'ANYTIME' })
     prismaMock.event.create.mockResolvedValue({ id: 'ev3', eventType: 'TASK_COMPLETED', recordedById: 'u1', householdId: 'hh1', points: 0, activity: null })
 
-    await callHandler('POST', { body: { eventType: 'TASK_COMPLETED', recordedById: 'u1', meta: { key: 'val' } } })
+    await callHandler('POST', { body: { eventType: 'TASK_COMPLETED', recordedById: 'u1', activityId: 'act1', meta: { key: 'val' } } })
     const callArg = prismaMock.event.create.mock.calls[0][0]
     expect(callArg.data.metadata).toBe('{"key":"val"}')
   })

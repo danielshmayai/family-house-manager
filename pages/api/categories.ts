@@ -4,8 +4,8 @@ import { HouseholdUser, requireManager, withHousehold } from '../../lib/withAuth
 
 /** True when the category belongs to the caller's household; otherwise responds 404. */
 async function ownsCategory(id: string, user: HouseholdUser, res: NextApiResponse): Promise<boolean> {
-  const category = await prisma.category.findUnique({ where: { id }, select: { householdId: true } })
-  if (category?.householdId === user.householdId) return true
+  const category = await prisma.category.findUnique({ where: { id }, select: { householdId: true, archivedAt: true } })
+  if (category && !category.archivedAt && category.householdId === user.householdId) return true
   res.status(404).json({ error: 'Category not found' })
   return false
 }
@@ -22,26 +22,26 @@ async function handler(req: NextApiRequest, res: NextApiResponse, user: Househol
           where: { id: String(id) },
           include: { 
             activities: {
-              where: includeInactive ? {} : { isActive: true },
+              where: includeInactive ? { archivedAt: null } : { archivedAt: null, isActive: true },
               orderBy: [{ position: 'asc' }, { createdAt: 'asc' }]
             }
           }
         })
         // Categories without a household are shared defaults
-        if (!category || (category.householdId && category.householdId !== user.householdId)) {
+        if (!category || category.archivedAt || (category.householdId && category.householdId !== user.householdId)) {
           return res.status(404).json({ error: 'Category not found' })
         }
         return res.json(category)
       }
 
-      const where: any = { householdId: user.householdId }
+      const where: any = { householdId: user.householdId, archivedAt: null }
       if (!includeInactive) where.isActive = true
 
       const cats = await prisma.category.findMany({ 
         where,
         include: { 
           activities: {
-            where: includeInactive ? {} : { isActive: true },
+            where: includeInactive ? { archivedAt: null } : { archivedAt: null, isActive: true },
             orderBy: [{ position: 'asc' }, { createdAt: 'asc' }]
           }
         },
@@ -90,7 +90,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse, user: Househol
       const updated = await prisma.category.update({ 
         where: { id: String(id) }, 
         data: updateData,
-        include: { activities: true }
+        include: { activities: { where: { archivedAt: null } } }
       })
       return res.json(updated)
     }
@@ -102,37 +102,14 @@ async function handler(req: NextApiRequest, res: NextApiResponse, user: Househol
       const categoryId = String(id)
       if (!(await ownsCategory(categoryId, user, res))) return
 
-      // Find all activities in this category
-      const activities = await prisma.activity.findMany({
-        where: { categoryId },
-        select: { id: true }
-      })
-      const activityIds = activities.map((a: { id: string }) => a.id)
+      // Past completions are the family's points ledger, so nothing is erased, only hidden
+      const archived = { archivedAt: new Date(), isActive: false }
+      const [activities] = await prisma.$transaction([
+        prisma.activity.updateMany({ where: { categoryId, archivedAt: null }, data: archived }),
+        prisma.category.update({ where: { id: categoryId }, data: archived })
+      ])
 
-      // Delete all events referencing these activities (cascade effect on scoring)
-      let eventsDeleted = 0
-      if (activityIds.length > 0) {
-        const result = await prisma.event.deleteMany({
-          where: { activityId: { in: activityIds } }
-        })
-        eventsDeleted = result.count
-      }
-
-      // Delete all activities in this category
-      const activitiesResult = await prisma.activity.deleteMany({
-        where: { categoryId }
-      })
-
-      // Delete the category
-      await prisma.category.delete({ where: { id: categoryId } })
-
-      return res.json({
-        ok: true,
-        cascaded: {
-          activitiesDeleted: activitiesResult.count,
-          eventsDeleted
-        }
-      })
+      return res.json({ ok: true, activitiesDeleted: activities.count })
     }
 
     res.status(405).end()

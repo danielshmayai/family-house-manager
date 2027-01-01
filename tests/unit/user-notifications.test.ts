@@ -223,9 +223,7 @@ describe('wallet API sends notifications', () => {
   it('approving a request notifies the member', async () => {
     mockGetSessionUser.mockResolvedValue(MANAGER)
     prismaMock.walletRequest.findUnique.mockResolvedValue({ id: 'r1', userId: 'u1', householdId: 'hh1', amount: 30, description: 'Movie', status: 'PENDING' })
-    prismaMock.wallet.upsert.mockResolvedValue({ id: 'w1' })
-    prismaMock.wallet.findUnique.mockResolvedValue({ id: 'w1', balance: 30 })
-    prismaMock.$transaction.mockResolvedValue([])
+    prismaMock.wallet.upsert.mockResolvedValue({ id: 'w1', balance: 30 })
     prismaMock.user.findMany.mockResolvedValue([{ id: 'u1', name: 'Noa' }])
     const { status } = await call('@/pages/api/wallet/request/[id]', 'PUT', { query: { id: 'r1' }, body: { action: 'APPROVE' } })
     expect(status).toBe(200)

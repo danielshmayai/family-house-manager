@@ -251,11 +251,11 @@ const t_map = {
     orTypeEmoji: 'Or type any emoji...',
     removeImage: '✕ Remove image',
     deleteCategoryConfirm: (name: string, n: number) => n > 0
-      ? `Delete "${name}" category?\n\nThis will also delete:\n• ${n} activit${n === 1 ? 'y' : 'ies'}\n• All related completion events & points\n\nThis action CANNOT be undone!`
-      : `Delete "${name}" category?\n\nThis action CANNOT be undone!`,
-    deleteActivityConfirm: (name: string) => `Delete "${name}" activity?\n\nThis will also delete all related completion events & points.\n\nThis action CANNOT be undone!`,
+      ? `Delete "${name}" category?\n\n${n} activit${n === 1 ? 'y' : 'ies'} will be removed with it.\nPoints and history are kept.`
+      : `Delete "${name}" category?`,
+    deleteActivityConfirm: (name: string) => `Delete "${name}" activity?\n\nPoints and history are kept.`,
     resetConfirm: '🔄 Reset to Default Activities?\n\n' +
-      'This will:\n• Delete ALL current categories & activities\n• Delete ALL completion history & points\n• Restore the original starter categories & activities\n\nThis action CANNOT be undone!',
+      'This will:\n• Remove all current categories & activities\n• Restore the original starter categories & activities\n\nPoints and history are kept.',
     resetSuccess: '✅ Activities have been reset to defaults!',
     nameRequired2: 'Name is required',
     nameAndCatRequired: 'Name and category are required',
@@ -598,11 +598,11 @@ const t_map = {
     orTypeEmoji: '...או הקלד אמוג\'י',
     removeImage: '✕ הסר תמונה',
     deleteCategoryConfirm: (name: string, n: number) => n > 0
-      ? `למחוק את הקטגוריה "${name}"?\n\nזה גם ימחק:\n• ${n} פעילות/ות\n• כל אירועי ההשלמה והנקודות הקשורים\n\nלא ניתן לבטל פעולה זו!`
+      ? `למחוק את הקטגוריה "${name}"?\n\nיוסרו איתה ${n} פעילויות.\nהנקודות וההיסטוריה נשמרות.`
       : `למחוק את הקטגוריה "${name}"?\n\nלא ניתן לבטל פעולה זו!`,
-    deleteActivityConfirm: (name: string) => `למחוק את הפעילות "${name}"?\n\nזה גם ימחק את כל אירועי ההשלמה והנקודות הקשורים.\n\nלא ניתן לבטל פעולה זו!`,
+    deleteActivityConfirm: (name: string) => `למחוק את הפעילות "${name}"?\n\nהנקודות וההיסטוריה נשמרות.`,
     resetConfirm: '🔄 לאפס לפעילויות ברירת מחדל?\n\n' +
-      'זה ימחק:\n• את כל הקטגוריות והפעילויות הנוכחיות\n• את כל היסטוריית ההשלמה והנקודות\n• ישחזר את הקטגוריות והפעילויות המקוריות\n\nלא ניתן לבטל פעולה זו!',
+      'הפעולה:\n• תסיר את כל הקטגוריות והפעילויות הנוכחיות\n• תשחזר את הקטגוריות והפעילויות המקוריות\n\nהנקודות וההיסטוריה נשמרות.',
     resetSuccess: '✅ הפעילויות אופסו לברירת המחדל!',
     nameRequired2: 'שם הוא שדה חובה',
     nameAndCatRequired: 'שם וקטגוריה הם שדות חובה',

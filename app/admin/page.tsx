@@ -114,11 +114,7 @@ export default function Admin() {
       const res = await fetch(`/api/categories?id=${id}`, { method: 'DELETE' })
       if (!res.ok) throw new Error('Failed to delete')
       const result = await res.json()
-      const info = result.cascaded
-        ? (lang === 'he'
-            ? `נמחק! (הוסרו ${result.cascaded.activitiesDeleted} פעילויות ו-${result.cascaded.eventsDeleted} אירועים)`
-            : `Deleted! (${result.cascaded.activitiesDeleted} activities, ${result.cascaded.eventsDeleted} events removed)`)
-        : (lang === 'he' ? 'נמחק!' : 'Deleted!')
+      const info = lang === 'he' ? 'נמחק!' : 'Deleted!'
       alertDialog({ title: info })
       await loadCategories()
     } catch (err: any) {
@@ -160,11 +156,7 @@ export default function Admin() {
       const res = await fetch(`/api/activities?id=${id}`, { method: 'DELETE' })
       if (!res.ok) throw new Error('Failed to delete')
       const result = await res.json()
-      const info = result.cascaded
-        ? (lang === 'he'
-            ? `נמחק! (הוסרו ${result.cascaded.eventsDeleted} אירועים)`
-            : `Deleted! (${result.cascaded.eventsDeleted} events removed)`)
-        : (lang === 'he' ? 'נמחק!' : 'Deleted!')
+      const info = lang === 'he' ? 'נמחק!' : 'Deleted!'
       alertDialog({ title: info })
       await loadCategories()
     } catch (err: any) {
