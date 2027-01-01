@@ -1,20 +1,17 @@
 import { NextApiRequest, NextApiResponse } from 'next'
 import prisma from '../../../lib/prisma'
+import { startOfLocalDay } from '../../../lib/localTime'
 import { HouseholdUser, withHousehold } from '../../../lib/withAuth'
 
 async function handler(req: NextApiRequest, res: NextApiResponse, { householdId }: HouseholdUser){
   try{
     if (req.method === 'GET'){
-      const today = new Date()
-      today.setHours(0, 0, 0, 0)
-      const tomorrow = new Date(today)
-      tomorrow.setDate(tomorrow.getDate() + 1)
 
       const { recordedById } = req.query
 
       const where: any = {
         householdId,
-        occurredAt: { gte: today, lt: tomorrow }
+        occurredAt: { gte: startOfLocalDay(), lt: startOfLocalDay(1) }
       }
       if (recordedById) where.recordedById = String(recordedById)
 

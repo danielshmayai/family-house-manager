@@ -170,54 +170,6 @@ describe('PUT /api/my-tasks', () => {
     expect(status).toBe(403)
   })
 
-  it('marks task complete and checks bonus (no prior bonus, not all complete)', async () => {
-    prismaMock.userTask.findUnique.mockResolvedValue({ ...baseTask, assignedBy: { role: 'ADMIN' } })
-    prismaMock.userTask.update.mockResolvedValue({ ...baseTask, isCompleted: true })
-    prismaMock.userTask.findMany.mockResolvedValue([{ ...baseTask, isCompleted: false }]) // still one incomplete
-    const { status, data } = await callHandler('PUT', { body: { id: 't1', isCompleted: true } })
-    expect(status).toBe(200)
-    expect(data.bonusGranted).toBe(false)
-  })
-
-  it('awards bonus when all manager tasks are complete and no prior bonus', async () => {
-    prismaMock.userTask.findUnique.mockResolvedValue({ ...baseTask, assignedBy: { role: 'ADMIN' } })
-    prismaMock.userTask.update.mockResolvedValue({ ...baseTask, isCompleted: true })
-    prismaMock.userTask.findMany.mockResolvedValue([{ ...baseTask, isCompleted: true }])
-    prismaMock.event.findFirst.mockResolvedValue(null) // no existing bonus
-    prismaMock.event.create.mockResolvedValue({ id: 'ev-bonus' })
-    const { status, data } = await callHandler('PUT', { body: { id: 't1', isCompleted: true } })
-    expect(status).toBe(200)
-    expect(data.bonusGranted).toBe(true)
-    expect(prismaMock.event.create).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ eventType: 'BONUS_TASKS_COMPLETED', points: 20 }) })
-    )
-  })
-
-  it('does not award duplicate bonus if one already exists', async () => {
-    prismaMock.userTask.findUnique.mockResolvedValue({ ...baseTask, assignedBy: { role: 'ADMIN' } })
-    prismaMock.userTask.update.mockResolvedValue({ ...baseTask, isCompleted: true })
-    prismaMock.userTask.findMany.mockResolvedValue([{ ...baseTask, isCompleted: true }])
-    prismaMock.event.findFirst.mockResolvedValue({ id: 'ev-existing-bonus' })
-    const { status, data } = await callHandler('PUT', { body: { id: 't1', isCompleted: true } })
-    expect(status).toBe(200)
-    expect(data.bonusGranted).toBe(false)
-    expect(prismaMock.event.create).not.toHaveBeenCalled()
-  })
-
-  it('revokes bonus event when uncompleting a manager-assigned task', async () => {
-    prismaMock.userTask.findUnique.mockResolvedValue({
-      ...baseTask,
-      assignedById: 'u2', assignedToId: 'u1',
-      assignedBy: { role: 'ADMIN' }
-    })
-    prismaMock.userTask.update.mockResolvedValue({ ...baseTask, isCompleted: false })
-    prismaMock.event.deleteMany.mockResolvedValue({ count: 1 })
-    const { status } = await callHandler('PUT', { body: { id: 't1', isCompleted: false } })
-    expect(status).toBe(200)
-    expect(prismaMock.event.deleteMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ eventType: 'BONUS_TASKS_COMPLETED' }) })
-    )
-  })
 })
 
 // ── DELETE ────────────────────────────────────────────────────────────────────

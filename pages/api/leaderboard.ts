@@ -2,7 +2,7 @@ import { NextApiRequest, NextApiResponse } from 'next'
 import prisma from '../../lib/prisma'
 import { HouseholdUser, withHousehold } from '../../lib/withAuth'
 import { computePointsFromEvents, computeStreakForUser } from '../../lib/rulesEngine'
-import { subDays } from 'date-fns'
+import { startOfLocalDay } from '../../lib/localTime'
 
 async function handler(req: NextApiRequest, res: NextApiResponse, { householdId }: HouseholdUser){
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' })
@@ -10,9 +10,9 @@ async function handler(req: NextApiRequest, res: NextApiResponse, { householdId 
     const { range = 'weekly' } = req.query
 
     let since: Date | undefined
-    if (range === 'daily') since = subDays(new Date(), 1)
-    if (range === 'weekly') since = subDays(new Date(), 7)
-    if (range === 'monthly') since = subDays(new Date(), 30)
+    if (range === 'daily') since = startOfLocalDay()
+    if (range === 'weekly') since = startOfLocalDay(-6)
+    if (range === 'monthly') since = startOfLocalDay(-29)
 
     const members = await prisma.user.findMany({
       where: { householdId },

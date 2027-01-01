@@ -3,6 +3,7 @@ import prisma from '../../../../lib/prisma'
 import { getSessionUser, verifyHouseholdAccess, isManager } from '../../../../lib/apiAuth'
 import { rateLimit } from '../../../../lib/rateLimit'
 import { withLogging } from '../../../../lib/withLogging'
+import { AMOUNT_ERROR, parseAmount } from '../../../../lib/money'
 import { calcNextPayAt } from '../../../../lib/recurringPayments'
 
 async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -28,8 +29,8 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     const updateData: any = {}
 
     if (amount !== undefined) {
-      const v = parseFloat(amount)
-      if (isNaN(v) || v <= 0) return res.status(400).json({ error: 'amount must be a positive number' })
+      const v = parseAmount(amount)
+      if (v === null) return res.status(400).json({ error: AMOUNT_ERROR })
       updateData.amount = v
     }
 
@@ -50,8 +51,9 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     if (description !== undefined) updateData.description = description || null
     if (isActive !== undefined) updateData.isActive = Boolean(isActive)
 
-    // Recalculate nextPayAt if schedule changed
-    if (cycleType !== undefined || payDay !== undefined) {
+    // A new schedule starts from now, and so does a resumed one: paused periods are not paid back
+    const resumed = updateData.isActive === true && !payment.isActive
+    if (cycleType !== undefined || payDay !== undefined || resumed) {
       updateData.nextPayAt = calcNextPayAt(newCycleType, newPayDay)
     }
 

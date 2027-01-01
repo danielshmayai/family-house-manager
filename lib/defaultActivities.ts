@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client'
+import { Prisma } from '@prisma/client'
 
 type DefaultCategory = {
   key: string
@@ -178,7 +178,7 @@ export const DEFAULT_CATEGORIES_HE: DefaultCategory[] = [
  * Uses unique keys scoped to the household to avoid conflicts.
  * @param lang - 'he' seeds Hebrew categories, anything else seeds English
  */
-export async function seedHouseholdDefaults(prisma: PrismaClient, householdId: string, createdById: string, lang?: string) {
+export async function seedHouseholdDefaults(prisma: Prisma.TransactionClient, householdId: string, createdById: string, lang?: string) {
   const categories = lang === 'he' ? DEFAULT_CATEGORIES_HE : DEFAULT_CATEGORIES
   for (const cat of categories) {
     const scopedCatKey = `${householdId}_${cat.key}`

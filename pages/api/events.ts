@@ -1,9 +1,13 @@
 import { NextApiRequest, NextApiResponse } from 'next'
+import type { Prisma } from '@prisma/client'
 import prisma from '../../lib/prisma'
 import { isManager } from '../../lib/apiAuth'
 import { HouseholdUser, withHousehold } from '../../lib/withAuth'
 import { rateLimit } from '../../lib/rateLimit'
 import { notifyOnBehalf } from '../../lib/notify'
+import { startOfLocalDay } from '../../lib/localTime'
+
+class AlreadyDoneToday extends Error {}
 
 async function handler(req: NextApiRequest, res: NextApiResponse, sessionUser: HouseholdUser){
   try{
@@ -22,62 +26,39 @@ async function handler(req: NextApiRequest, res: NextApiResponse, sessionUser: H
       const user = await prisma.user.findUnique({ where: { id: String(payload.recordedById) } })
       if (!user || user.householdId !== sessionUser.householdId) return res.status(400).json({ error: 'Invalid recordedById' })
 
-      const data: any = {
-        eventType: payload.eventType,
-        recordedById: user.id,
-        householdId: sessionUser.householdId,
-        occurredAt: payload.occurredAt ? new Date(payload.occurredAt) : new Date()
+      const byManager = isManager(sessionUser.role)
+      let occurredAt = new Date()
+      if (byManager && payload.occurredAt) {
+        occurredAt = new Date(payload.occurredAt)
+        if (isNaN(occurredAt.getTime()) || occurredAt > new Date()) {
+          return res.status(400).json({ error: 'Invalid occurredAt' })
+        }
       }
 
-      // Handle activityId — validate, deduplicate DAILY, resolve points
+      const metaValue = payload.meta || payload.metadata
+      const data: Prisma.EventUncheckedCreateInput = {
+        eventType: String(payload.eventType),
+        recordedById: user.id,
+        householdId: sessionUser.householdId,
+        occurredAt,
+        metadata: !metaValue ? null : typeof metaValue === 'string' ? metaValue : JSON.stringify(metaValue)
+      }
+
+      let oncePerDay = false
+      let activityPoints = 0
       if (payload.activityId) {
         const activity = await prisma.activity.findUnique({
           where: { id: String(payload.activityId) },
           include: { category: { select: { householdId: true } } },
         })
         const owner = activity?.category?.householdId
-        if (!activity || (owner && owner !== sessionUser.householdId)) return res.status(400).json({ error: 'Invalid activityId' })
-
-        // Deduplication: prevent completing a DAILY activity more than once per user per day
-        // Use client-provided day boundaries if available, otherwise use server time
-        if (activity.frequency === 'DAILY') {
-          let startOfDay: Date
-          let endOfDay: Date
-
-          if (payload.dayStart && payload.dayEnd) {
-            // Client sends their local day boundaries as ISO strings
-            startOfDay = new Date(payload.dayStart)
-            endOfDay = new Date(payload.dayEnd)
-            // Sanity check: boundaries should be within ~25 hours of each other
-            const diff = endOfDay.getTime() - startOfDay.getTime()
-            if (diff < 0 || diff > 25 * 60 * 60 * 1000) {
-              return res.status(400).json({ error: 'Invalid day boundaries' })
-            }
-          } else {
-            startOfDay = new Date()
-            startOfDay.setHours(0, 0, 0, 0)
-            endOfDay = new Date()
-            endOfDay.setHours(23, 59, 59, 999)
-          }
-
-          const existing = await prisma.event.findFirst({
-            where: {
-              activityId: payload.activityId,
-              recordedById: payload.recordedById,
-              occurredAt: { gte: startOfDay, lte: endOfDay }
-            }
-          })
-          if (existing) {
-            return res.status(409).json({ error: 'You already completed this activity today!' })
-          }
+        if (!activity || activity.archivedAt || (owner && owner !== sessionUser.householdId)) {
+          return res.status(400).json({ error: 'Invalid activityId' })
         }
 
-        // Enforce requiresNote
         if (activity.requiresNote && !payload.metadata) {
           return res.status(400).json({ error: 'This activity requires a note' })
         }
-
-        // Enforce requiresPhoto
         if (activity.requiresPhoto) {
           let meta: any = {}
           try { meta = JSON.parse(payload.metadata || '{}') } catch {}
@@ -86,55 +67,57 @@ async function handler(req: NextApiRequest, res: NextApiResponse, sessionUser: H
           }
         }
 
-        data.activityId = payload.activityId
-
-        // Resolve points: use activity default unless client provides a valid positive value
-        const clientPoints = payload.points !== undefined && payload.points !== null ? Number(payload.points) : null
-        data.points = (clientPoints !== null && clientPoints > 0) ? clientPoints : activity.defaultPoints
-      } else {
-        const clientPoints = payload.points !== undefined && payload.points !== null ? Number(payload.points) : 0
-        data.points = clientPoints >= 0 ? clientPoints : 0
+        data.activityId = activity.id
+        activityPoints = activity.defaultPoints
+        oncePerDay = activity.frequency === 'DAILY'
+      } else if (!byManager) {
+        return res.status(403).json({ error: 'Only managers can record points without an activity' })
       }
 
-      // Validate point range
-      if (data.points < 0 || data.points > 10000) {
+      // Points are worth money, so a member always gets exactly what the activity is set to
+      const requested = Number(payload.points)
+      data.points = byManager && requested > 0 ? Math.trunc(requested) : activityPoints
+      if (data.points > 10000) {
         return res.status(400).json({ error: 'Points must be between 0 and 10000' })
       }
 
-      // Legacy taskId support
-      if (payload.taskId) {
-        const task = await prisma.task.findUnique({ where: { id: payload.taskId } })
-        if (!task) return res.status(400).json({ error: 'Invalid taskId' })
-        data.taskId = payload.taskId
-      }
-
-      if (payload.meta || payload.metadata) {
-        const metaValue = payload.meta || payload.metadata
-        data.metadata = typeof metaValue === 'string' ? metaValue : JSON.stringify(metaValue)
-      }
-
-      try {
-        const e = await prisma.event.create({
+      const e = await prisma.$transaction(async tx => {
+        // Written before the duplicate check: the write takes SQLite's lock, so parallel taps queue
+        const created = await tx.event.create({
           data,
           include: {
             activity: { select: { id: true, name: true, icon: true, defaultPoints: true } }
           }
         })
-        if (sessionUser.id !== user.id) {
-          await notifyOnBehalf({
-            actor: sessionUser,
-            target: user,
-            kind: 'POINTS_ADDED',
-            subject: e.activity?.name || e.eventType,
-            points: e.points,
+        if (oncePerDay) {
+          const duplicate = await tx.event.findFirst({
+            where: {
+              id: { not: created.id },
+              activityId: created.activityId,
+              recordedById: user.id,
+              occurredAt: { gte: startOfLocalDay(0, occurredAt), lt: startOfLocalDay(1, occurredAt) }
+            },
+            select: { id: true }
           })
+          if (duplicate) throw new AlreadyDoneToday()
         }
-        return res.json(e)
-      } catch(err: any) {
-        console.error('prisma event.create error', err)
-        if (err?.code === 'P2003') return res.status(400).json({ error: 'Foreign key constraint failed', details: err.meta })
-        return res.status(500).json({ error: 'server error' })
+        return created
+      }).catch((err: unknown) => {
+        if (err instanceof AlreadyDoneToday) return null
+        throw err
+      })
+      if (!e) return res.status(409).json({ error: 'You already completed this activity today!' })
+
+      if (sessionUser.id !== user.id) {
+        await notifyOnBehalf({
+          actor: sessionUser,
+          target: user,
+          kind: 'POINTS_ADDED',
+          subject: e.activity?.name || e.eventType,
+          points: e.points,
+        })
       }
+      return res.json(e)
     }
 
     if (req.method === 'GET'){

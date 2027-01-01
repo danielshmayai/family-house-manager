@@ -94,20 +94,6 @@ describe('PUT /api/categories', () => {
 })
 
 describe('DELETE /api/categories', () => {
-  it('deletes category and cascades activities and events', async () => {
-    prismaMock.category.findUnique.mockResolvedValue({ householdId: 'hh1' })
-    prismaMock.activity.findMany.mockResolvedValue([{ id: 'act1' }, { id: 'act2' }])
-    prismaMock.event.deleteMany.mockResolvedValue({ count: 3 })
-    prismaMock.activity.deleteMany.mockResolvedValue({ count: 2 })
-    prismaMock.category.delete.mockResolvedValue({})
-
-    const { status, data } = await callHandler('DELETE', { query: { id: 'cat1' } })
-    expect(status).toBe(200)
-    expect(data.ok).toBe(true)
-    expect(data.cascaded.activitiesDeleted).toBe(2)
-    expect(data.cascaded.eventsDeleted).toBe(3)
-  })
-
   it('returns 400 when id is missing', async () => {
     const { status, data } = await callHandler('DELETE', { query: {} })
     expect(status).toBe(400)

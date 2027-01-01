@@ -67,7 +67,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     let activityStats: any[] = []
     try {
-      activityStats = await prisma.event.groupBy({
+      const rows = await prisma.event.groupBy({
         by: ['activityId'],
         where: groupByWhere,
         _count: { id: true },
@@ -75,6 +75,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         orderBy: { _count: { id: 'desc' } },
         take: 20,
       })
+      activityStats = rows
     } catch (gbErr: any) {
       console.error('[history API] activityStats groupBy FAILED:', gbErr?.message, gbErr?.stack)
       // Non-fatal: continue with empty stats
@@ -102,13 +103,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // Per-user stats
     let userStats: any[] = []
     try {
-      userStats = await prisma.event.groupBy({
+      const rows = await prisma.event.groupBy({
         by: ['recordedById'],
         where: statsWhere,
         _count: { id: true },
         _sum: { points: true },
         orderBy: { _sum: { points: 'desc' } },
       })
+      userStats = rows
     } catch (gbErr: any) {
       console.error('[history API] userStats groupBy FAILED:', gbErr?.message, gbErr?.stack)
       // Non-fatal: continue with empty stats
@@ -138,14 +140,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     // Categories (for filter dropdowns)
     const categories = await prisma.category.findMany({
-      where: { householdId },
+      where: { householdId, archivedAt: null },
       select: { id: true, name: true, icon: true, color: true },
       orderBy: { position: 'asc' }
     })
 
     // Activities for the given category (for filter dropdown)
     const allActivities = await prisma.activity.findMany({
-      where: { category: { householdId } },
+      where: { archivedAt: null, category: { householdId } },
       select: { id: true, name: true, icon: true, categoryId: true },
       orderBy: { position: 'asc' }
     })

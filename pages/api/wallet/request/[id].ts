@@ -1,6 +1,8 @@
 import { NextApiRequest, NextApiResponse } from 'next'
+import type { Prisma } from '@prisma/client'
 import prisma from '../../../../lib/prisma'
 import { getSessionUser, isManager } from '../../../../lib/apiAuth'
+import { creditWallet } from '../../../../lib/money'
 import { withLogging } from '../../../../lib/withLogging'
 import { notifyOnBehalf } from '../../../../lib/notify'
 
@@ -29,11 +31,16 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     return res.status(403).json({ error: 'Access denied' })
   }
 
-  if (action === 'DENY') {
-    await prisma.walletRequest.update({
-      where: { id: walletReq.id },
-      data: { status: 'DENIED', reviewedById: sessionUser.id, reviewedAt: new Date() },
+  // The PENDING condition makes the first reviewer win, so a double tap cannot pay twice
+  const claim = (tx: Prisma.TransactionClient, status: 'APPROVED' | 'DENIED') =>
+    tx.walletRequest.updateMany({
+      where: { id: walletReq.id, status: 'PENDING' },
+      data: { status, reviewedById: sessionUser.id, reviewedAt: new Date() },
     })
+
+  if (action === 'DENY') {
+    const { count } = await claim(prisma, 'DENIED')
+    if (count === 0) return res.status(409).json({ error: 'Request already reviewed' })
     await notifyOnBehalf({
       actor: sessionUser,
       target: { id: walletReq.userId },
@@ -44,41 +51,29 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     return res.json({ success: true, status: 'DENIED' })
   }
 
-  // APPROVE: credit the wallet, record transaction, mark request approved atomically
-  await prisma.wallet.upsert({
-    where: { userId: walletReq.userId },
-    create: { userId: walletReq.userId, balance: walletReq.amount },
-    update: { balance: { increment: walletReq.amount } },
+  const finalWallet = await prisma.$transaction(async tx => {
+    const { count } = await claim(tx, 'APPROVED')
+    if (count === 0) return null
+    return creditWallet(tx, {
+      userId: walletReq.userId,
+      amount: walletReq.amount,
+      type: 'CREDIT',
+      description: walletReq.description,
+      createdById: sessionUser.id,
+    })
   })
-
-  const finalWallet = await prisma.wallet.findUnique({ where: { userId: walletReq.userId } })
-
-  await prisma.$transaction([
-    prisma.walletTransaction.create({
-      data: {
-        walletId: finalWallet!.id,
-        amount: walletReq.amount,
-        type: 'CREDIT',
-        description: walletReq.description || null,
-        createdById: sessionUser.id,
-      },
-    }),
-    prisma.walletRequest.update({
-      where: { id: walletReq.id },
-      data: { status: 'APPROVED', reviewedById: sessionUser.id, reviewedAt: new Date() },
-    }),
-  ])
+  if (!finalWallet) return res.status(409).json({ error: 'Request already reviewed' })
 
   await notifyOnBehalf({
     actor: sessionUser,
     target: { id: walletReq.userId },
     kind: 'WALLET_REQUEST_APPROVED',
     amount: walletReq.amount,
-    balance: finalWallet!.balance,
+    balance: finalWallet.balance,
     description: walletReq.description,
   })
 
-  return res.json({ success: true, status: 'APPROVED', balance: finalWallet!.balance })
+  return res.json({ success: true, status: 'APPROVED', balance: finalWallet.balance })
 }
 
 export default withLogging(handler)

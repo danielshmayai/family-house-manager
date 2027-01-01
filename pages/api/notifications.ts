@@ -1,5 +1,6 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { getSessionUser } from '../../lib/apiAuth'
+import { startOfLocalDay } from '../../lib/localTime'
 import prisma from '../../lib/prisma'
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -15,12 +16,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.json({ notifications: [] })
     }
 
-    const today = new Date()
-    const tomorrow = new Date(today)
-    tomorrow.setDate(tomorrow.getDate() + 1)
-    const nextWeek = new Date(today)
-    nextWeek.setDate(nextWeek.getDate() + 7)
-
     // Query activities that may need attention (using actual schema fields)
     // Task model does not have householdId or dueDate — use Activity instead
     const activities = await prisma.activity.findMany({
@@ -35,8 +30,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const notifications: any[] = []
 
     // Notify about DAILY activities that haven't been completed today
-    const startOfDay = new Date(today)
-    startOfDay.setHours(0, 0, 0, 0)
+    const startOfDay = startOfLocalDay()
 
     for (const activity of activities) {
       if (activity.frequency !== 'DAILY') continue

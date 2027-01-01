@@ -1,6 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next'
 import prisma from '../../../../lib/prisma'
 import { getSessionUser, isManager } from '../../../../lib/apiAuth'
+import { AMOUNT_ERROR, parseAmount } from '../../../../lib/money'
 import { rateLimit } from '../../../../lib/rateLimit'
 import { withLogging } from '../../../../lib/withLogging'
 import { notifyOnBehalf } from '../../../../lib/notify'
@@ -37,10 +38,10 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     if (rateLimit(req, res, { max: 10, windowMs: 60_000, keyPrefix: 'wallet-request' })) return
 
     const { amount, description } = req.body
-    const parsedAmount = parseFloat(amount)
+    const parsedAmount = parseAmount(amount)
 
-    if (!amount || isNaN(parsedAmount) || parsedAmount <= 0) {
-      return res.status(400).json({ error: 'amount must be a positive number' })
+    if (parsedAmount === null) {
+      return res.status(400).json({ error: AMOUNT_ERROR })
     }
 
     const request = await prisma.walletRequest.create({

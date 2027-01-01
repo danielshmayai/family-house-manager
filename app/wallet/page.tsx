@@ -188,8 +188,6 @@ export default function WalletPage() {
       const isManagerUser = sessionUser?.role === 'ADMIN' || sessionUser?.role === 'MANAGER'
       if (isManagerUser) {
         requests.push(fetch('/api/wallet?all=true'))
-        // Process any due recurring payments silently
-        fetch('/api/cron/process-recurring', { method: 'POST' }).catch(() => {})
       }
 
       const [walletRes, rateRes, allTxRes] = await Promise.all(requests)

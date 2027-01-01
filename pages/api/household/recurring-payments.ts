@@ -3,6 +3,7 @@ import prisma from '../../../lib/prisma'
 import { getSessionUser, verifyHouseholdAccess, isManager } from '../../../lib/apiAuth'
 import { rateLimit } from '../../../lib/rateLimit'
 import { withLogging } from '../../../lib/withLogging'
+import { AMOUNT_ERROR, parseAmount } from '../../../lib/money'
 import { calcNextPayAt } from '../../../lib/recurringPayments'
 
 async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -44,9 +45,9 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     if (!['WEEKLY', 'MONTHLY'].includes(cycleType)) {
       return res.status(400).json({ error: 'cycleType must be WEEKLY or MONTHLY' })
     }
-    const parsedAmount = parseFloat(amount)
-    if (isNaN(parsedAmount) || parsedAmount <= 0) {
-      return res.status(400).json({ error: 'amount must be a positive number' })
+    const parsedAmount = parseAmount(amount)
+    if (parsedAmount === null) {
+      return res.status(400).json({ error: AMOUNT_ERROR })
     }
     const parsedPayDay = parseInt(payDay, 10)
     const maxDay = cycleType === 'WEEKLY' ? 7 : 31
