@@ -193,6 +193,7 @@ describe('POST /api/wallet/convert', () => {
     prismaMock.event.aggregate.mockResolvedValue({ _sum: { points: 200 } })
     prismaMock.walletTransaction.aggregate.mockResolvedValue({ _sum: { pointsUsed: 0 } })
     prismaMock.wallet.upsert.mockResolvedValue({ ...baseWallet, balance: 10 })
+    prismaMock.wallet.update.mockResolvedValue({ ...baseWallet, balance: 10 })
     prismaMock.walletTransaction.create.mockResolvedValue({})
     prismaMock.wallet.findUnique.mockResolvedValue({ ...baseWallet, balance: 10 })
     const { status, data } = await callConvert({ points: 100 })

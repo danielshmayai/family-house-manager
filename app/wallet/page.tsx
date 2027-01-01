@@ -8,11 +8,13 @@ import PageHeader from '@/components/ui/PageHeader'
 import Card from '@/components/ui/Card'
 import Button from '@/components/ui/Button'
 import Sheet from '@/components/ui/Sheet'
+import { pointsToRobux, DEFAULT_ROBUX_PER_NIS, type WalletCurrency } from '@/lib/robux'
 import NotificationBell, { refreshNotifications } from '@/components/NotificationBell'
 
 type Transaction = {
   id: string
   amount: number
+  currency: WalletCurrency
   type: 'CREDIT' | 'DEBIT' | 'POINTS_CONVERSION' | 'RECURRING'
   description: string | null
   pointsUsed: number | null
@@ -35,6 +37,7 @@ type WalletRequest = {
 type WalletData = {
   id: string
   balance: number
+  robuxBalance: number
   availablePoints: number
   transactions: Transaction[]
 }
@@ -42,6 +45,7 @@ type WalletData = {
 type MemberWallet = {
   id: string
   balance: number
+  robuxBalance: number
   availablePoints: number
   user: { id: string; name: string | null }
 }
@@ -85,6 +89,28 @@ function formatMoney(amount: number) {
   return `${amount < 0 ? '-' : ''}₪${Math.abs(amount).toFixed(2)}`
 }
 
+function CurrencyToggle({ value, onChange }: { value: WalletCurrency; onChange: (c: WalletCurrency) => void }) {
+  const { lang } = useLang()
+  return (
+    <div role="group" style={{ display: 'flex', gap: 8 }}>
+      {(['NIS', 'ROBUX'] as const).map(c => {
+        const selected = value === c
+        return (
+          <button
+            key={c}
+            type="button"
+            aria-pressed={selected}
+            onClick={() => onChange(c)}
+            style={{ flex: 1, padding: '9px 12px', borderRadius: 'var(--radius-sm)', border: `2px solid ${selected ? 'var(--color-brand)' : 'var(--color-line)'}`, background: selected ? 'var(--color-brand)' : 'var(--color-card)', color: selected ? '#fff' : 'var(--color-ink)', fontWeight: 700, fontSize: 'clamp(13px,3.5vw,14px)', cursor: 'pointer', fontFamily: 'inherit' }}
+          >
+            {t(lang, c === 'ROBUX' ? 'walletCurrencyRobux' : 'walletCurrencyNis')}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 export default function WalletPage() {
   const { data: session, status } = useSession()
   const router = useRouter()
@@ -96,6 +122,7 @@ export default function WalletPage() {
   const [memberWallets, setMemberWallets] = useState<MemberWallet[]>([])
   const [rate, setRate] = useState(0)
   const [minPoints, setMinPoints] = useState(300)
+  const [robuxPerNis, setRobuxPerNis] = useState(0)
   const [loading, setLoading] = useState(true)
 
   // Which sheet is open (one at a time)
@@ -104,6 +131,7 @@ export default function WalletPage() {
 
   // Convert form
   const [convertPoints, setConvertPoints] = useState('')
+  const [convertCurrency, setConvertCurrency] = useState<WalletCurrency>('NIS')
   const [converting, setConverting] = useState(false)
   const [convertMsg, setConvertMsg] = useState('')
 
@@ -119,11 +147,13 @@ export default function WalletPage() {
   // Manager: rate settings
   const [newRate, setNewRate] = useState('')
   const [newMinPoints, setNewMinPoints] = useState('300')
+  const [newRobuxPerNis, setNewRobuxPerNis] = useState(String(DEFAULT_ROBUX_PER_NIS))
   const [savingRate, setSavingRate] = useState(false)
 
   // Manager: adjust inside member sheet
   const [adjustAmount, setAdjustAmount] = useState('')
   const [adjustDesc, setAdjustDesc] = useState('')
+  const [adjustCurrency, setAdjustCurrency] = useState<WalletCurrency>('NIS')
   const [adjusting, setAdjusting] = useState(false)
 
   const [summaryCopied, setSummaryCopied] = useState(false)
@@ -170,6 +200,8 @@ export default function WalletPage() {
         setNewRate(String(r.pointToNisRate ?? 0))
         setMinPoints(r.minPointsConversion ?? 300)
         setNewMinPoints(String(r.minPointsConversion ?? 300))
+        setRobuxPerNis(r.robuxPerNis ?? 0)
+        setNewRobuxPerNis(String(r.robuxPerNis ?? 0))
       }
       if (allTxRes?.ok) {
         const allData = await allTxRes.json()
@@ -198,6 +230,9 @@ export default function WalletPage() {
     coinTimer.current = setTimeout(() => setShowCoins(false), 2200)
   }
 
+  // Falls back to money if a manager switched Robux off while it was selected
+  const effectiveConvertCurrency: WalletCurrency = robuxPerNis > 0 ? convertCurrency : 'NIS'
+
   async function handleConvert(e: React.FormEvent) {
     e.preventDefault()
     const pts = parseInt(convertPoints, 10)
@@ -208,7 +243,7 @@ export default function WalletPage() {
       const res = await fetch('/api/wallet/convert', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ points: pts })
+        body: JSON.stringify({ points: pts, currency: effectiveConvertCurrency })
       })
       const data = await res.json()
       if (res.ok) {
@@ -275,12 +310,14 @@ export default function WalletPage() {
         body: JSON.stringify({
           pointToNisRate: parseFloat(newRate),
           minPointsConversion: parseInt(newMinPoints, 10),
+          robuxPerNis: newRobuxPerNis,
         })
       })
       if (res.ok) {
         const data = await res.json()
         setRate(data.pointToNisRate)
         setMinPoints(data.minPointsConversion ?? 300)
+        setRobuxPerNis(data.robuxPerNis ?? 0)
         setSheet(null)
       }
     } finally {
@@ -298,6 +335,7 @@ export default function WalletPage() {
         body: JSON.stringify({
           userId: selectedMember.id,
           amount: parseFloat(adjustAmount),
+          currency: adjustCurrency,
           type,
           description: adjustDesc || undefined
         })
@@ -310,6 +348,15 @@ export default function WalletPage() {
     } finally {
       setAdjusting(false)
     }
+  }
+
+  function formatRobux(n: number, sign = n < 0 ? '-' : '') {
+    return t(lang, 'walletRobuxAmount')(sign, Math.abs(n))
+  }
+
+  function formatTxAmount(tx: Transaction) {
+    const sign = tx.type === 'DEBIT' ? '-' : '+'
+    return tx.currency === 'ROBUX' ? formatRobux(tx.amount, sign) : `${sign}₪${tx.amount.toFixed(2)}`
   }
 
   function txLabel(type: string) {
@@ -351,7 +398,7 @@ export default function WalletPage() {
           </p>
         </div>
         <span style={{ color: txColor(tx.type), fontWeight: 800, fontSize: 'clamp(14px,4vw,16px)', whiteSpace: 'nowrap' }}>
-          {tx.type === 'DEBIT' ? '-' : '+'}₪{tx.amount.toFixed(2)}
+          {formatTxAmount(tx)}
         </span>
         {trailing}
       </div>
@@ -369,6 +416,10 @@ export default function WalletPage() {
   const pointsAvailable = wallet?.availablePoints ?? 0
   const maxConvertNis = rate > 0 ? pointsAvailable * rate : 0
   const enteredPoints = parseInt(convertPoints, 10)
+  const maxConvertRobux = pointsToRobux(pointsAvailable, rate, robuxPerNis)
+  const previewRobux = pointsToRobux(enteredPoints || 0, rate, robuxPerNis)
+  const tooFewForRobux = effectiveConvertCurrency === 'ROBUX' && !!enteredPoints && previewRobux < 1
+  const myRobux = wallet?.robuxBalance ?? 0
   const belowMinimum = !!convertPoints && (!enteredPoints || enteredPoints < minPoints)
 
   // Recent = own transactions for members; household-wide for managers
@@ -421,6 +472,11 @@ export default function WalletPage() {
           <p style={{ color: '#fff', fontSize: 'clamp(36px,9vw,56px)', fontWeight: 900, margin: 0, lineHeight: 1 }}>
             {formatMoney(wallet?.balance ?? 0)}
           </p>
+          {(robuxPerNis > 0 || myRobux !== 0) && (
+            <p style={{ color: '#fff', fontSize: 'clamp(16px,4.5vw,20px)', fontWeight: 700, margin: '10px 0 0' }}>
+              🎮 {formatRobux(myRobux)}
+            </p>
+          )}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap', marginTop: 16 }}>
             <button
               onClick={() => { setConvertMsg(''); setSheet('convert') }}
@@ -510,7 +566,7 @@ export default function WalletPage() {
               {memberWallets.map(mw => (
                 <button
                   key={mw.id}
-                  onClick={() => { setAdjustAmount(''); setAdjustDesc(''); setSelectedMember(mw.user) }}
+                  onClick={() => { setAdjustAmount(''); setAdjustDesc(''); setAdjustCurrency('NIS'); setSelectedMember(mw.user) }}
                   style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '11px 14px', borderRadius: 'var(--radius-sm)', background: 'var(--color-surface)', border: 'none', cursor: 'pointer', width: '100%', textAlign: 'start', fontFamily: 'inherit', WebkitTapHighlightColor: 'transparent' }}
                 >
                   <span style={{ fontWeight: 600, fontSize: 'clamp(13px,3.5vw,15px)', color: 'var(--color-ink)' }}>
@@ -520,6 +576,11 @@ export default function WalletPage() {
                     {mw.availablePoints > 0 && (
                       <span style={{ fontSize: 'clamp(11px,2.5vw,12px)', color: 'var(--color-warning)', background: 'var(--color-warning-bg)', borderRadius: 6, padding: '2px 8px', fontWeight: 600 }}>
                         ⭐ {mw.availablePoints}
+                      </span>
+                    )}
+                    {mw.robuxBalance !== 0 && (
+                      <span style={{ fontSize: 'clamp(11px,2.5vw,12px)', color: 'var(--color-brand-deep)', background: '#ede9fe', borderRadius: 6, padding: '2px 8px', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                        🎮 {formatRobux(mw.robuxBalance)}
                       </span>
                     )}
                     <span style={{ fontWeight: 800, fontSize: 'clamp(14px,4vw,16px)', color: mw.balance > 0 ? 'var(--color-success)' : mw.balance < 0 ? 'var(--color-danger)' : 'var(--color-muted)' }}>
@@ -578,6 +639,7 @@ export default function WalletPage() {
           <p style={{ color: 'var(--color-muted)', fontSize: 'clamp(13px,3.5vw,14px)' }}>{t(lang, 'walletNoRate')}</p>
         ) : (
           <form onSubmit={handleConvert} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {robuxPerNis > 0 && <CurrencyToggle value={convertCurrency} onChange={c => { setConvertMsg(''); setConvertCurrency(c) }} />}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <span
                 onClick={() => setConvertPoints(String(pointsAvailable))}
@@ -590,7 +652,7 @@ export default function WalletPage() {
               </span>
               {maxConvertNis > 0 && (
                 <span style={{ background: 'var(--color-success-bg)', color: 'var(--color-success)', borderRadius: 8, padding: '4px 10px', fontSize: 'clamp(12px,3vw,13px)', fontWeight: 600 }}>
-                  {t(lang, 'walletConvertMax')(maxConvertNis)}
+                  {effectiveConvertCurrency === 'ROBUX' ? t(lang, 'walletConvertMaxRobux')(maxConvertRobux) : t(lang, 'walletConvertMax')(maxConvertNis)}
                 </span>
               )}
             </div>
@@ -608,10 +670,17 @@ export default function WalletPage() {
                 {isRtl ? `נדרש מינימום של ${minPoints} נקודות להמרה` : `Minimum ${minPoints} points required to convert`}
               </p>
             )}
+            {!belowMinimum && enteredPoints > 0 && (
+              <p style={{ margin: 0, fontWeight: 700, fontSize: 'clamp(13px,3.5vw,14px)', color: tooFewForRobux ? 'var(--color-danger)' : 'var(--color-success)' }}>
+                {tooFewForRobux
+                  ? t(lang, 'walletRobuxTooFew')
+                  : t(lang, 'walletConvertPreview')(effectiveConvertCurrency === 'ROBUX' ? formatRobux(previewRobux) : formatMoney(enteredPoints * rate))}
+              </p>
+            )}
             {convertMsg && (
               <p style={{ margin: 0, color: 'var(--color-danger)', fontWeight: 600, fontSize: 'clamp(13px,3.5vw,14px)' }}>{convertMsg}</p>
             )}
-            <Button type="submit" disabled={converting || !convertPoints || belowMinimum || (enteredPoints || 0) <= 0} fullWidth>
+            <Button type="submit" disabled={converting || !convertPoints || belowMinimum || tooFewForRobux || (enteredPoints || 0) <= 0} fullWidth>
               {converting ? t(lang, 'walletConverting') : t(lang, 'walletConvertBtn')}
             </Button>
           </form>
@@ -662,6 +731,12 @@ export default function WalletPage() {
             </label>
             <input type="number" min={1} step={1} value={newMinPoints} onChange={e => setNewMinPoints(e.target.value)} placeholder="300" style={inputStyle} />
           </div>
+          <div>
+            <label htmlFor="robux-per-nis" style={{ fontSize: 'clamp(11px,2.5vw,12px)', color: 'var(--color-muted)', fontWeight: 600, display: 'block', marginBottom: 4 }}>
+              {t(lang, 'walletRobuxRateLabel')}
+            </label>
+            <input id="robux-per-nis" type="number" min={0} step="any" required value={newRobuxPerNis} onChange={e => setNewRobuxPerNis(e.target.value)} placeholder={String(DEFAULT_ROBUX_PER_NIS)} style={inputStyle} />
+          </div>
           <Button type="submit" disabled={savingRate} fullWidth>
             {savingRate ? t(lang, 'walletRateSaving') : t(lang, 'walletRateSave')}
           </Button>
@@ -683,20 +758,21 @@ export default function WalletPage() {
         const memberTxs = allTransactions.filter(tx => tx.wallet.user.id === selectedMember.id)
         const memberWallet = memberWallets.find(mw => mw.user.id === selectedMember.id)
         const memberBalance = memberWallet?.balance ?? 0
+        const memberRobux = memberWallet?.robuxBalance ?? 0
         const memberName = selectedMember.name || selectedMember.id
 
         function buildSummaryText() {
           const lines = [
             `💰 ${isRtl ? `ארנק של ${memberName}` : `${memberName}'s Wallet`}`,
             `${isRtl ? 'יתרה' : 'Balance'}: ${formatMoney(memberBalance)}`,
+            ...(memberRobux !== 0 ? [`${t(lang, 'walletRobux')}: ${formatRobux(memberRobux)}`] : []),
           ]
           if (memberTxs.length > 0) {
             lines.push('')
             lines.push(isRtl ? '📜 היסטוריית עסקאות:' : '📜 Transaction history:')
             for (const tx of memberTxs.slice(0, 20)) {
-              const sign = tx.type === 'DEBIT' ? '-' : '+'
               const desc = tx.description ? ` · ${tx.description}` : ''
-              lines.push(`${sign}₪${tx.amount.toFixed(2)} · ${txLabel(tx.type)}${desc} · ${formatTxDate(tx.createdAt)}`)
+              lines.push(`${formatTxAmount(tx)} · ${txLabel(tx.type)}${desc} · ${formatTxDate(tx.createdAt)}`)
             }
             if (memberTxs.length > 20) {
               lines.push(isRtl ? `…ועוד ${memberTxs.length - 20} עסקאות` : `…and ${memberTxs.length - 20} more`)
@@ -746,6 +822,11 @@ export default function WalletPage() {
                 <p style={{ color: '#fff', fontSize: 'clamp(26px,7vw,36px)', fontWeight: 900, margin: 0, lineHeight: 1 }}>
                   {formatMoney(memberBalance)}
                 </p>
+                {(robuxPerNis > 0 || memberRobux !== 0) && (
+                  <p style={{ color: '#fff', fontSize: 'clamp(14px,4vw,17px)', fontWeight: 700, margin: '8px 0 0' }}>
+                    🎮 {formatRobux(memberRobux)}
+                  </p>
+                )}
               </div>
 
               {/* Copy / share */}
@@ -764,11 +845,14 @@ export default function WalletPage() {
                   {t(lang, 'walletAdjustTitle')}
                 </p>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {(robuxPerNis > 0 || memberRobux !== 0) && (
+                    <CurrencyToggle value={adjustCurrency} onChange={c => { setAdjustAmount(''); setAdjustCurrency(c) }} />
+                  )}
                   <input
-                    type="number" min={0.01} step={0.01}
+                    type="number" min={adjustCurrency === 'ROBUX' ? 1 : 0.01} step={adjustCurrency === 'ROBUX' ? 1 : 0.01}
                     value={adjustAmount}
                     onChange={e => setAdjustAmount(e.target.value)}
-                    placeholder={t(lang, 'walletAdjustAmount')}
+                    placeholder={t(lang, adjustCurrency === 'ROBUX' ? 'walletRobuxAdjustAmount' : 'walletAdjustAmount')}
                     style={{ ...inputStyle, background: '#fff' }}
                   />
                   <input

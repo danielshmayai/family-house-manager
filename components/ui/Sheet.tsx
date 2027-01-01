@@ -25,7 +25,7 @@ export default function Sheet({ open, onClose, title, children }: SheetProps) {
       <div
         onClick={e => e.stopPropagation()}
         style={{
-          width: '100%', maxWidth: 'var(--page-max-width)', margin: '0 auto',
+          width: '100%', minWidth: 0, boxSizing: 'border-box', maxWidth: 'var(--page-max-width)', margin: '0 auto',
           background: 'var(--color-card)',
           borderRadius: 'var(--radius-lg) var(--radius-lg) 0 0',
           padding: 'clamp(16px,4vw,24px)',
