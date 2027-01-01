@@ -12,6 +12,7 @@ import { pointsToRobux, DEFAULT_ROBUX_PER_NIS, type WalletCurrency } from '@/lib
 import NotificationBell, { refreshNotifications } from '@/components/NotificationBell'
 import { Transaction, AllTransaction, WalletRequest, WalletData, MemberWallet, Coin, generateCoins, playBlingSound, formatMoney } from '@/components/wallet/shared'
 import { MemberWalletSheet } from '@/components/wallet/MemberWalletSheet'
+import { GoalsCard } from '@/components/wallet/GoalsCard'
 import { ConvertForm } from '@/components/wallet/ConvertForm'
 import { MemberWallets } from '@/components/wallet/MemberWallets'
 
@@ -398,6 +399,12 @@ export default function WalletPage() {
             )}
           </div>
         </div>
+
+        <Button variant="secondary" fullWidth onClick={() => router.push('/prizes')}>
+          🎁 {isRtl ? 'חנות הפרסים' : 'Prize store'}
+        </Button>
+
+        <GoalsCard balance={wallet?.balance ?? 0} inputStyle={inputStyle} />
 
         {/* Member: my request statuses (only when there are any) */}
         {!isManager && myRequests.length > 0 && (

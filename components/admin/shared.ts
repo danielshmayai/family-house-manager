@@ -24,4 +24,5 @@ export type Activity = {
   isActive: boolean
   requiresNote: boolean
   requiresPhoto: boolean
+  requiresApproval: boolean
 }

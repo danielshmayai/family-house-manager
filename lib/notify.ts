@@ -1,4 +1,5 @@
 import prisma from './prisma'
+import { sendPush } from './push'
 import type { WalletCurrency } from './robux'
 
 export type NotifyKind =
@@ -14,6 +15,30 @@ export type NotifyKind =
   | 'WALLET_REQUEST_CREATED'
   | 'WALLET_REQUEST_APPROVED'
   | 'WALLET_REQUEST_DENIED'
+  | 'APPROVAL_REQUESTED'
+  | 'POINTS_APPROVED'
+  | 'POINTS_REJECTED'
+  | 'PRIZE_REDEEMED'
+  | 'PRIZE_FULFILLED'
+  | 'PRIZE_CANCELLED'
+  | 'ROTATION_TURN'
+
+/** Where tapping the push notification leads. Everything else opens the home screen. */
+const PUSH_URL: Partial<Record<NotifyKind, string>> = {
+  TASK_ASSIGNED: '/my-tasks',
+  TASK_UNCOMPLETED: '/my-tasks',
+  ROTATION_TURN: '/my-tasks',
+  WALLET_CREDIT: '/wallet',
+  WALLET_DEBIT: '/wallet',
+  WALLET_RECURRING: '/wallet',
+  WALLET_TX_CANCELLED: '/wallet',
+  WALLET_REQUEST_CREATED: '/wallet',
+  WALLET_REQUEST_APPROVED: '/wallet',
+  WALLET_REQUEST_DENIED: '/wallet',
+  PRIZE_REDEEMED: '/prizes',
+  PRIZE_FULFILLED: '/prizes',
+  PRIZE_CANCELLED: '/prizes',
+}
 
 export const SENT_CONFIRMATION = 'SENT_CONFIRMATION'
 
@@ -162,6 +187,55 @@ export function buildOnBehalfText(p: OnBehalfParams): Text {
         message: `${a} declined your request for ${amount}${descEn}.`,
         messageHe: `${a} דחה/תה את בקשתך לסך ${amountHe}${descHe}.`,
       }
+    case 'APPROVAL_REQUESTED':
+      return {
+        title: 'Waiting for your approval',
+        titleHe: 'ממתין לאישור שלך',
+        message: `${a} finished "${subject}" (+${points} points). Approve it on the home screen.`,
+        messageHe: `${a} סיים/ה את "${subject}" (${ltr(`+${points}`)} נקודות). אפשר לאשר במסך הבית.`,
+      }
+    case 'POINTS_APPROVED':
+      return {
+        title: `+${points} points approved`,
+        titleHe: `${ltr(`+${points}`)} נקודות אושרו`,
+        message: `${a} approved "${subject}": +${points} points.`,
+        messageHe: `${a} אישר/ה את "${subject}": ${ltr(`+${points}`)} נקודות.`,
+      }
+    case 'POINTS_REJECTED':
+      return {
+        title: 'Not approved',
+        titleHe: 'לא אושר',
+        message: `${a} did not approve "${subject}". You can do it again.`,
+        messageHe: `${a} לא אישר/ה את "${subject}". אפשר לבצע שוב.`,
+      }
+    case 'PRIZE_REDEEMED':
+      return {
+        title: 'Prize requested',
+        titleHe: 'בקשה לפרס',
+        message: `${a} chose the prize "${subject}" for ${points} points.`,
+        messageHe: `${a} בחר/ה בפרס "${subject}" תמורת ${points} נקודות.`,
+      }
+    case 'PRIZE_FULFILLED':
+      return {
+        title: 'Your prize is here',
+        titleHe: 'הפרס שלך הגיע',
+        message: `${a} gave you the prize "${subject}".`,
+        messageHe: `${a} נתן/ה לך את הפרס "${subject}".`,
+      }
+    case 'PRIZE_CANCELLED':
+      return {
+        title: 'Prize cancelled',
+        titleHe: 'הפרס בוטל',
+        message: `${a} cancelled the prize "${subject}". ${points} points are back with you.`,
+        messageHe: `${a} ביטל/ה את הפרס "${subject}". ${points} נקודות חזרו אליך.`,
+      }
+    case 'ROTATION_TURN':
+      return {
+        title: 'Your turn',
+        titleHe: 'התור שלך',
+        message: `It is your turn: "${subject}".`,
+        messageHe: `הגיע התור שלך: "${subject}".`,
+      }
   }
 }
 
@@ -205,6 +279,8 @@ export async function notifyOnBehalf(params: OnBehalfParams): Promise<void> {
         data: { userId: t.id, type: params.kind, ...text, metadata },
       })
     }
+    // Not awaited: the phone's push service must not slow down the action itself
+    void sendPush(targets.map(t => t.id), { ...text, url: PUSH_URL[params.kind] ?? '/' })
     await prisma.notification.create({
       data: {
         userId: actor.id,
@@ -219,4 +295,23 @@ export async function notifyOnBehalf(params: OnBehalfParams): Promise<void> {
   } catch (err) {
     console.error('notifyOnBehalf failed', err)
   }
+}
+
+/** Notifies every manager in the actor's household, except the actor. */
+export async function notifyManagers(
+  actor: Person & { householdId: string | null },
+  params: Omit<OnBehalfParams, 'actor' | 'target'>,
+): Promise<void> {
+  const managers = await prisma.user.findMany({
+    where: { householdId: actor.householdId ?? '', role: { in: ['ADMIN', 'MANAGER'] } },
+    select: { id: true, name: true },
+  })
+  await notifyOnBehalf({ ...params, actor, target: managers })
+}
+
+/** Tells someone it is their turn. The app decided it, so nobody gets a "sent" confirmation. */
+export async function notifyTurn(userId: string, subject: string): Promise<void> {
+  const text = buildOnBehalfText({ actor: { id: '' }, target: { id: userId }, kind: 'ROTATION_TURN', subject })
+  await prisma.notification.create({ data: { userId, type: 'ROTATION_TURN', ...text } })
+  void sendPush([userId], { ...text, url: '/my-tasks' })
 }

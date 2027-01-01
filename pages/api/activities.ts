@@ -66,6 +66,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse, user: Househol
         isActive,
         requiresNote,
         requiresPhoto,
+        requiresApproval,
         config
       } = req.body
 
@@ -97,6 +98,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse, user: Househol
           isActive: isActive !== undefined ? isActive : true,
           requiresNote: requiresNote || false,
           requiresPhoto: requiresPhoto || false,
+          requiresApproval: requiresApproval === true,
           config: config ? JSON.stringify(config) : null,
           createdById: user.id
         },
@@ -123,6 +125,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse, user: Househol
         isActive,
         requiresNote,
         requiresPhoto,
+        requiresApproval,
         config
       } = req.body
 
@@ -146,6 +149,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse, user: Househol
       if (isActive !== undefined) updateData.isActive = isActive
       if (requiresNote !== undefined) updateData.requiresNote = requiresNote
       if (requiresPhoto !== undefined) updateData.requiresPhoto = requiresPhoto
+      if (requiresApproval !== undefined) updateData.requiresApproval = requiresApproval === true
       if (config !== undefined) updateData.config = JSON.stringify(config)
 
       const activity = await prisma.activity.update({

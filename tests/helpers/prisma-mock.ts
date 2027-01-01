@@ -50,6 +50,13 @@ export function createPrismaMock() {
       delete: vi.fn(),
       deleteMany: vi.fn(),
       aggregate: vi.fn(),
+      groupBy: vi.fn(),
+    },
+    prizeRedemption: {
+      groupBy: vi.fn().mockResolvedValue([]),
+    },
+    pushSubscription: {
+      findMany: vi.fn().mockResolvedValue([]),
     },
     storedImage: {
       create: vi.fn(),
@@ -88,6 +95,7 @@ export function createPrismaMock() {
     walletTransaction: {
       create: vi.fn(),
       aggregate: vi.fn(),
+      groupBy: vi.fn(),
       findUnique: vi.fn(),
       findMany: vi.fn(),
       delete: vi.fn(),

@@ -1,85 +1,13 @@
 import { NextApiRequest, NextApiResponse } from 'next'
-import type { Prisma, UserTask } from '@prisma/client'
 import prisma from '../../lib/prisma'
 import { getSessionUser, isManager } from '../../lib/apiAuth'
-import { notifyOnBehalf } from '../../lib/notify'
-import { startOfLocalDay } from '../../lib/localTime'
-
-const TASKS_BONUS_POINTS = 20
+import { notifyManagers, notifyOnBehalf } from '../../lib/notify'
+import { completeTask, reopenTask, TASKS_BONUS_POINTS } from '../../lib/userTasks'
 
 const TASK_INCLUDE = {
   assignedBy: { select: { id: true, name: true, role: true } },
   assignedTo: { select: { id: true, name: true } },
   activity: { select: { id: true, name: true, icon: true, defaultPoints: true } }
-}
-
-/**
- * Completes a task, pays its points and, when it was the last open task a manager gave,
- * the bonus (at most one a day). Returns null if the task was already completed.
- */
-async function completeTask(tx: Prisma.TransactionClient, task: UserTask, points: number) {
-  const { count } = await tx.userTask.updateMany({
-    where: { id: task.id, isCompleted: false },
-    data: { isCompleted: true, completedAt: new Date() }
-  })
-  if (count === 0) return null
-
-  const owner = { recordedById: task.assignedToId, householdId: task.householdId }
-  if (task.activityId || points > 0) {
-    await tx.event.create({
-      data: {
-        ...owner,
-        eventType: task.activityId ? 'ACTIVITY_COMPLETED' : 'TASK_COMPLETED',
-        userTaskId: task.id,
-        activityId: task.activityId,
-        points,
-        metadata: JSON.stringify({ source: 'task', taskId: task.id, title: task.title })
-      }
-    })
-  }
-
-  // Tasks people give themselves never count, or anyone could mint bonuses
-  if (task.assignedById === task.assignedToId) return { bonusGranted: false }
-  const givenTasks = {
-    assignedToId: task.assignedToId,
-    householdId: task.householdId,
-    NOT: { assignedById: task.assignedToId }
-  }
-  const stillOpen = await tx.userTask.count({ where: { ...givenTasks, isCompleted: false } })
-  const bonusToday = await tx.event.count({
-    where: { ...owner, eventType: 'BONUS_TASKS_COMPLETED', occurredAt: { gte: startOfLocalDay() } }
-  })
-  if (stillOpen > 0 || bonusToday > 0) return { bonusGranted: false }
-
-  const bonus = await tx.event.create({
-    data: {
-      ...owner,
-      eventType: 'BONUS_TASKS_COMPLETED',
-      points: TASKS_BONUS_POINTS,
-      metadata: JSON.stringify({ tasksBonus: true })
-    }
-  })
-  await tx.userTask.updateMany({
-    where: { ...givenTasks, isCompleted: true, bonusEventId: null },
-    data: { bonusEventId: bonus.id }
-  })
-  return { bonusGranted: true }
-}
-
-/** Reopens a task and takes back what completing it paid. Returns null if it was already open. */
-async function reopenTask(tx: Prisma.TransactionClient, task: UserTask) {
-  const { count } = await tx.userTask.updateMany({
-    where: { id: task.id, isCompleted: true },
-    data: { isCompleted: false, completedAt: null, bonusEventId: null }
-  })
-  if (count === 0) return null
-
-  await tx.event.deleteMany({ where: { userTaskId: task.id } })
-  if (task.bonusEventId) {
-    await tx.event.deleteMany({ where: { id: task.bonusEventId } })
-    await tx.userTask.updateMany({ where: { bonusEventId: task.bonusEventId }, data: { bonusEventId: null } })
-  }
-  return { bonusGranted: false }
 }
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -178,7 +106,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       include: {
         assignedBy: { select: { role: true } },
         assignedTo: { select: { id: true, name: true } },
-        activity: { select: { id: true, defaultPoints: true } }
+        activity: { select: { id: true, defaultPoints: true, requiresApproval: true } }
       }
     })
     if (!task) return res.status(404).json({ error: 'Task not found' })
@@ -190,8 +118,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     const points = task.activity ? task.activity.defaultPoints : (task.points ?? 0)
+    const needsApproval = !!task.activity?.requiresApproval && !isManager(sessionUser.role)
     const result = await prisma.$transaction(tx =>
-      isCompleted ? completeTask(tx, task, points) : reopenTask(tx, task))
+      isCompleted ? completeTask(tx, task, points, needsApproval) : reopenTask(tx, task))
     const updatedTask = await prisma.userTask.findUnique({ where: { id: task.id }, include: TASK_INCLUDE })
     // Someone else, or a second tap, already put the task in this state
     if (!result) return res.status(200).json({ task: updatedTask, bonusGranted: false })
@@ -206,7 +135,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       bonusPoints: bonusGranted ? TASKS_BONUS_POINTS : 0,
     })
 
-    return res.status(200).json({ task: updatedTask, bonusGranted })
+    if (isCompleted && needsApproval) {
+      await notifyManagers(sessionUser, { kind: 'APPROVAL_REQUESTED', subject: task.title, points })
+    }
+
+    return res.status(200).json({ task: updatedTask, bonusGranted, needsApproval: !!isCompleted && needsApproval })
   }
 
   // ── DELETE: delete a task ─────────────────────────────────────────────────

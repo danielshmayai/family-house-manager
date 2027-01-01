@@ -4,22 +4,11 @@ import prisma from '../../lib/prisma'
 import { isManager } from '../../lib/apiAuth'
 import { HouseholdUser, withHousehold } from '../../lib/withAuth'
 import { rateLimit } from '../../lib/rateLimit'
-import { notifyOnBehalf } from '../../lib/notify'
-import { imageIdFromUrl, isStorableImage, storeImage } from '../../lib/images'
+import { notifyManagers, notifyOnBehalf } from '../../lib/notify'
+import { deleteEventPhoto, isStorableImage, parseMetadata, storeImage } from '../../lib/images'
 import { startOfLocalDay } from '../../lib/localTime'
 
 class AlreadyDoneToday extends Error {}
-
-/** Event metadata as an object. Text that is not a JSON object is kept as a note. */
-function parseMetadata(value: unknown): Record<string, unknown> | null {
-  if (!value) return null
-  if (typeof value === 'object') return { ...value }
-  try {
-    const parsed = JSON.parse(String(value))
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed
-  } catch { /* plain text */ }
-  return { note: String(value) }
-}
 
 async function handler(req: NextApiRequest, res: NextApiResponse, sessionUser: HouseholdUser){
   try{
@@ -61,6 +50,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse, sessionUser: H
 
       let oncePerDay = false
       let activityPoints = 0
+      let needsApproval = false
       if (payload.activityId) {
         const activity = await prisma.activity.findUnique({
           where: { id: String(payload.activityId) },
@@ -81,6 +71,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse, sessionUser: H
         data.activityId = activity.id
         activityPoints = activity.defaultPoints
         oncePerDay = activity.frequency === 'DAILY'
+        needsApproval = activity.requiresApproval && !byManager
       } else if (!byManager) {
         return res.status(403).json({ error: 'Only managers can record points without an activity' })
       }
@@ -90,6 +81,10 @@ async function handler(req: NextApiRequest, res: NextApiResponse, sessionUser: H
       data.points = byManager && requested > 0 ? Math.trunc(requested) : activityPoints
       if (data.points > 10000) {
         return res.status(400).json({ error: 'Points must be between 0 and 10000' })
+      }
+      if (needsApproval) {
+        data.points = 0
+        data.pendingPoints = activityPoints
       }
 
       const e = await prisma.$transaction(async tx => {
@@ -123,6 +118,13 @@ async function handler(req: NextApiRequest, res: NextApiResponse, sessionUser: H
       })
       if (!e) return res.status(409).json({ error: 'You already completed this activity today!' })
 
+      if (needsApproval) {
+        await notifyManagers(sessionUser, {
+          kind: 'APPROVAL_REQUESTED',
+          subject: e.activity?.name,
+          points: activityPoints,
+        })
+      }
       if (sessionUser.id !== user.id) {
         await notifyOnBehalf({
           actor: sessionUser,
@@ -184,11 +186,10 @@ async function handler(req: NextApiRequest, res: NextApiResponse, sessionUser: H
         }
       }
 
-      const photoId = imageIdFromUrl(parseMetadata(event.metadata)?.photo)
-      await prisma.$transaction([
-        prisma.event.delete({ where: { id: eventId } }),
-        prisma.storedImage.deleteMany({ where: { id: photoId ?? '', householdId: sessionUser.householdId } })
-      ])
+      await prisma.$transaction(async tx => {
+        await tx.event.delete({ where: { id: eventId } })
+        await deleteEventPhoto(tx, event)
+      })
 
       await notifyOnBehalf({
         actor: sessionUser,

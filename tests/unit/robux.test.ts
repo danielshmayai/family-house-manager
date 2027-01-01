@@ -44,8 +44,8 @@ const cancel = (id: string) => call(() => import('@/pages/api/wallet/transaction
 function setup({ earned = 1000, used = 0, pointToNisRate = 0.01, robuxPerNis = 20, min = 300 } = {}) {
   session.mockResolvedValue(MEMBER)
   prismaMock.household.findUnique.mockResolvedValue({ pointToNisRate, robuxPerNis, minPointsConversion: min })
-  prismaMock.event.aggregate.mockResolvedValue({ _sum: { points: earned } })
-  prismaMock.walletTransaction.aggregate.mockResolvedValue({ _sum: { pointsUsed: used } })
+  prismaMock.event.groupBy.mockResolvedValue([{ recordedById: 'u1', _sum: { points: earned } }])
+  prismaMock.walletTransaction.groupBy.mockResolvedValue([{ createdById: 'u1', _sum: { pointsUsed: used } }])
 }
 
 describe('pointsToRobux', () => {
@@ -80,7 +80,7 @@ describe('POST /api/wallet/convert with Robux', () => {
     const { status, data } = await convert({ points: 300, currency: 'ROBUX' })
     expect(status).toBe(400)
     expect(data.availablePoints).toBe(200)
-    expect(prismaMock.walletTransaction.aggregate.mock.calls[0][0].where).not.toHaveProperty('currency')
+    expect(prismaMock.walletTransaction.groupBy.mock.calls[0][0].where).not.toHaveProperty('currency')
     expect(prismaMock.wallet.update).not.toHaveBeenCalled()
   })
 

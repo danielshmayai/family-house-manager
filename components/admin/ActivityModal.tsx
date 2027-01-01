@@ -129,7 +129,8 @@ export function ActivityModal({ editingActivity, lang, setEditingActivity, iconO
             {[
               { key: 'isActive', label: t(lang, 'activeLabel') as string },
               { key: 'requiresNote', label: t(lang, 'requiresNote') as string },
-              { key: 'requiresPhoto', label: t(lang, 'requiresPhoto') as string }
+              { key: 'requiresPhoto', label: t(lang, 'requiresPhoto') as string },
+              { key: 'requiresApproval', label: t(lang, 'requiresApproval') as string }
             ].map(({ key, label }) => (
               <label key={key} style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer' }}>
                 <input type="checkbox"

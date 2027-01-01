@@ -4,6 +4,7 @@ import prisma from '../../../lib/prisma'
 import { getSessionUser } from '../../../lib/apiAuth'
 import { rateLimit } from '../../../lib/rateLimit'
 import { balanceNis, toAgorot } from '../../../lib/money'
+import { spendablePointsOf } from '../../../lib/points'
 import { withLogging } from '../../../lib/withLogging'
 import { isWalletCurrency, minPointsForOneRobux, pointsToRobux } from '../../../lib/robux'
 
@@ -74,20 +75,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       update: {},
     })
 
-    const earned = await tx.event.aggregate({
-      where: { recordedById: sessionUser.id, householdId },
-      _sum: { points: true }
-    })
-    // Not filtered by currency: points spent on Robux are unavailable for money, and vice versa.
-    const converted = await tx.walletTransaction.aggregate({
-      where: {
-        type: 'POINTS_CONVERSION',
-        createdById: sessionUser.id,
-        wallet: { userId: sessionUser.id }
-      },
-      _sum: { pointsUsed: true }
-    })
-    const availablePoints = (earned._sum.points ?? 0) - (converted._sum.pointsUsed ?? 0)
+    const availablePoints = await spendablePointsOf(tx, householdId, sessionUser.id)
     if (parsedPoints > availablePoints) return { ok: false as const, availablePoints }
 
     const wallet = await tx.wallet.update({

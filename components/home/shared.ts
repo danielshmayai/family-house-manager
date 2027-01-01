@@ -35,5 +35,6 @@ export type EventItem = {
   activity?: { id: string; name: string; icon?: string; defaultPoints: number }
   recordedById: string
   points: number
+  pendingPoints?: number | null
   metadata?: string
 }
