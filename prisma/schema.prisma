@@ -43,6 +43,7 @@ model Household {
   revokeToken     String?    @unique
   pointToNisRate       Float      @default(0.01)
   minPointsConversion  Int        @default(300)
+  robuxPerNis          Float      @default(20) // 0 disables Robux conversion
   categories      Category[]
   events          Event[]
   invites         Invite[]
@@ -173,6 +174,7 @@ model Wallet {
   userId       String              @unique
   user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   balance      Float               @default(0)
+  robuxBalance Int                 @default(0)
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
   transactions WalletTransaction[]
@@ -182,7 +184,8 @@ model WalletTransaction {
   id          String   @id @default(cuid())
   walletId    String
   wallet      Wallet   @relation(fields: [walletId], references: [id], onDelete: Cascade)
-  amount      Float
+  amount      Float    // in `currency` units
+  currency    String   @default("NIS") // NIS | ROBUX
   type        String   // CREDIT | DEBIT | POINTS_CONVERSION | RECURRING
   description String?
   pointsUsed  Int?

@@ -1,4 +1,5 @@
 import prisma from './prisma'
+import type { WalletCurrency } from './robux'
 
 export type NotifyKind =
   | 'POINTS_ADDED'
@@ -25,9 +26,11 @@ export type OnBehalfParams = {
   subject?: string
   points?: number
   bonusPoints?: number
-  /** Shekel amount of the wallet action (always positive). */
+  /** Amount of the wallet action in `currency` units (always positive). */
   amount?: number
-  /** Signed shekel change applied to the balance (used for cancellations). */
+  /** Defaults to NIS. */
+  currency?: WalletCurrency
+  /** Signed change applied to the balance (used for cancellations). */
   balanceDelta?: number
   /** Recipient's wallet balance after the action. */
   balance?: number
@@ -46,10 +49,6 @@ export function formatNis(n: number) {
   return `₪${s}`
 }
 
-function signed(n: number) {
-  return `${n < 0 ? '-' : '+'}${formatNis(n)}`
-}
-
 // Isolate signed values as LTR so the +/- sign stays in front inside Hebrew (RTL) text
 const ltr = (s: string) => `\u2066${s}\u2069`
 
@@ -58,12 +57,17 @@ export function buildOnBehalfText(p: OnBehalfParams): Text {
   const subject = p.subject ?? ''
   const points = p.points ?? 0
   const bonusPoints = p.bonusPoints ?? 0
-  const amount = formatNis(p.amount ?? 0)
+  const isRobux = p.currency === 'ROBUX'
+  const fmtEn = (n: number) => (isRobux ? `${Math.abs(n)} Robux` : formatNis(n))
+  const fmtHe = (n: number) => (isRobux ? `${Math.abs(n)} רובקס` : formatNis(n))
+  const sign = (n: number) => (n < 0 ? '-' : '')
+  const amount = fmtEn(p.amount ?? 0)
+  const amountHe = fmtHe(p.amount ?? 0)
   const desc = p.description?.trim()
   const descEn = desc ? ` (${desc})` : ''
   const descHe = desc ? ` (${desc})` : ''
-  const balEn = p.balance !== undefined ? ` New balance: ${p.balance < 0 ? '-' : ''}${formatNis(p.balance)}.` : ''
-  const balHe = p.balance !== undefined ? ` יתרה חדשה: ${ltr(`${p.balance < 0 ? '-' : ''}${formatNis(p.balance)}`)}.` : ''
+  const balEn = p.balance !== undefined ? ` New balance: ${sign(p.balance)}${fmtEn(p.balance)}.` : ''
+  const balHe = p.balance !== undefined ? ` יתרה חדשה: ${ltr(`${sign(p.balance)}${fmtHe(p.balance)}`)}.` : ''
   const bonusEn = bonusPoints > 0 ? ` Bonus: +${bonusPoints} points!` : ''
   const bonusHe = bonusPoints > 0 ? ` בונוס: ${ltr(`+${bonusPoints}`)} נקודות!` : ''
 
@@ -110,31 +114,31 @@ export function buildOnBehalfText(p: OnBehalfParams): Text {
     case 'WALLET_CREDIT':
       return {
         title: `+${amount} to your wallet`,
-        titleHe: `${ltr(`+${amount}`)} לארנק`,
+        titleHe: `${ltr(`+${amountHe}`)} לארנק`,
         message: `${a} added ${amount} to your wallet${descEn}.${balEn}`,
-        messageHe: `${a} הוסיף/ה ${amount} לארנק שלך${descHe}.${balHe}`,
+        messageHe: `${a} הוסיף/ה ${amountHe} לארנק שלך${descHe}.${balHe}`,
       }
     case 'WALLET_DEBIT':
       return {
         title: `-${amount} from your wallet`,
-        titleHe: `${ltr(`-${amount}`)} מהארנק`,
+        titleHe: `${ltr(`-${amountHe}`)} מהארנק`,
         message: `${a} withdrew ${amount} from your wallet${descEn}.${balEn}`,
-        messageHe: `${a} משך/ה ${amount} מהארנק שלך${descHe}.${balHe}`,
+        messageHe: `${a} משך/ה ${amountHe} מהארנק שלך${descHe}.${balHe}`,
       }
     case 'WALLET_RECURRING':
       return {
         title: `Recurring payment +${amount}`,
-        titleHe: `תשלום קבוע ${ltr(`+${amount}`)}`,
+        titleHe: `תשלום קבוע ${ltr(`+${amountHe}`)}`,
         message: `A recurring payment of ${amount} from ${a} was added to your wallet${descEn}.${balEn}`,
-        messageHe: `תשלום קבוע בסך ${amount} מאת ${a} נוסף לארנק שלך${descHe}.${balHe}`,
+        messageHe: `תשלום קבוע בסך ${amountHe} מאת ${a} נוסף לארנק שלך${descHe}.${balHe}`,
       }
     case 'WALLET_TX_CANCELLED': {
       const delta = p.balanceDelta ?? 0
       return {
         title: 'Wallet transaction cancelled',
         titleHe: 'פעולה בארנק בוטלה',
-        message: `${a} cancelled a wallet transaction of ${amount}${descEn}. Balance change: ${signed(delta)}.${balEn}`,
-        messageHe: `${a} ביטל/ה פעולה בארנק בסך ${amount}${descHe}. שינוי ביתרה: ${ltr(signed(delta))}.${balHe}`,
+        message: `${a} cancelled a wallet transaction of ${amount}${descEn}. Balance change: ${sign(delta) || '+'}${fmtEn(delta)}.${balEn}`,
+        messageHe: `${a} ביטל/ה פעולה בארנק בסך ${amountHe}${descHe}. שינוי ביתרה: ${ltr(`${sign(delta) || '+'}${fmtHe(delta)}`)}.${balHe}`,
       }
     }
     case 'WALLET_REQUEST_CREATED':
@@ -142,21 +146,21 @@ export function buildOnBehalfText(p: OnBehalfParams): Text {
         title: 'Money request',
         titleHe: 'בקשת כסף',
         message: `${a} is requesting ${amount}${descEn}.`,
-        messageHe: `${a} מבקש/ת ${amount}${descHe}.`,
+        messageHe: `${a} מבקש/ת ${amountHe}${descHe}.`,
       }
     case 'WALLET_REQUEST_APPROVED':
       return {
         title: 'Request approved',
         titleHe: 'הבקשה אושרה',
         message: `${a} approved your request for ${amount}${descEn}. The money was added to your wallet.${balEn}`,
-        messageHe: `${a} אישר/ה את בקשתך לסך ${amount}${descHe}. הכסף נוסף לארנק שלך.${balHe}`,
+        messageHe: `${a} אישר/ה את בקשתך לסך ${amountHe}${descHe}. הכסף נוסף לארנק שלך.${balHe}`,
       }
     case 'WALLET_REQUEST_DENIED':
       return {
         title: 'Request declined',
         titleHe: 'הבקשה נדחתה',
         message: `${a} declined your request for ${amount}${descEn}.`,
-        messageHe: `${a} דחה/תה את בקשתך לסך ${amount}${descHe}.`,
+        messageHe: `${a} דחה/תה את בקשתך לסך ${amountHe}${descHe}.`,
       }
   }
 }
@@ -192,6 +196,7 @@ export async function notifyOnBehalf(params: OnBehalfParams): Promise<void> {
       points: params.points ?? 0,
       bonusPoints: params.bonusPoints ?? 0,
       amount: params.amount ?? null,
+      currency: params.currency ?? 'NIS',
       balance: params.balance ?? null,
     })
 
