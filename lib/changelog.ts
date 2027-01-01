@@ -14,6 +14,13 @@ export type ChangelogVersion = {
 
 export const CHANGELOG: ChangelogVersion[] = [
   {
+    version: '2.2.0',
+    date: '2027-01-01',
+    changes: [
+      { type: 'new', en: 'Robux 🎮 — convert points to Robux as well as money. Each member has a Robux balance, and managers set the rate (starts at 20 Robux per ₪1)', he: 'רובקס 🎮 — אפשר להמיר נקודות גם לרובקס, לא רק לכסף. לכל חבר יש יתרת רובקס, והמנהל קובע את השער (מתחיל ב-20 רובקס לשקל)' },
+    ],
+  },
+  {
     version: '2.1.0',
     date: '2026-12-10',
     changes: [

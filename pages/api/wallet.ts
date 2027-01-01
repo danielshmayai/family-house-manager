@@ -4,6 +4,7 @@ import { getSessionUser, verifyHouseholdAccess, isManager } from '../../lib/apiA
 import { rateLimit } from '../../lib/rateLimit'
 import { withLogging } from '../../lib/withLogging'
 import { notifyOnBehalf } from '../../lib/notify'
+import { isWalletCurrency } from '../../lib/robux'
 
 async function handler(req: NextApiRequest, res: NextApiResponse) {
   const sessionUser = await getSessionUser(req, res)
@@ -106,7 +107,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       return res.status(403).json({ error: 'Only managers can adjust wallet balances' })
     }
 
-    const { userId, amount, type, description } = req.body
+    const { userId, amount, type, description, currency = 'NIS' } = req.body
 
     if (!userId || amount === undefined || !type) {
       return res.status(400).json({ error: 'userId, amount, and type are required' })
@@ -119,6 +120,12 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     const parsedAmount = parseFloat(amount)
     if (isNaN(parsedAmount) || parsedAmount <= 0) {
       return res.status(400).json({ error: 'amount must be a positive number' })
+    }
+    if (!isWalletCurrency(currency)) {
+      return res.status(400).json({ error: 'currency must be NIS or ROBUX' })
+    }
+    if (currency === 'ROBUX' && !Number.isInteger(parsedAmount)) {
+      return res.status(400).json({ error: 'Robux amount must be a whole number' })
     }
 
     const targetUser = await prisma.user.findUnique({
@@ -134,8 +141,8 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
 
     const wallet = await prisma.wallet.upsert({
       where: { userId },
-      create: { userId, balance: delta },
-      update: { balance: { increment: delta } },
+      create: currency === 'ROBUX' ? { userId, robuxBalance: delta } : { userId, balance: delta },
+      update: currency === 'ROBUX' ? { robuxBalance: { increment: delta } } : { balance: { increment: delta } },
     })
 
     const finalWallet = await prisma.wallet.findUnique({ where: { userId } })
@@ -144,6 +151,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       data: {
         walletId: finalWallet!.id,
         amount: parsedAmount,
+        currency,
         type,
         description: description || null,
         createdById: sessionUser.id
@@ -155,11 +163,12 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       target: { id: userId },
       kind: type === 'CREDIT' ? 'WALLET_CREDIT' : 'WALLET_DEBIT',
       amount: parsedAmount,
-      balance: finalWallet!.balance,
+      currency,
+      balance: currency === 'ROBUX' ? finalWallet!.robuxBalance : finalWallet!.balance,
       description,
     })
 
-    return res.json({ success: true, balance: finalWallet!.balance })
+    return res.json({ success: true, balance: finalWallet!.balance, robuxBalance: finalWallet!.robuxBalance })
   }
 
   return res.status(405).json({ error: 'Method not allowed' })

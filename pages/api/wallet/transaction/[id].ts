@@ -27,14 +27,17 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
   }
 
   // Reverse the balance impact:
-  // CREDIT / POINTS_CONVERSION / RECURRING added money → subtract it back
-  // DEBIT removed money → add it back
+  // CREDIT / POINTS_CONVERSION / RECURRING added funds → subtract it back
+  // DEBIT removed funds → add it back
   const reversal = tx.type === 'DEBIT' ? tx.amount : -tx.amount
+  const isRobux = tx.currency === 'ROBUX'
 
   const [updatedWallet] = await prisma.$transaction([
     prisma.wallet.update({
       where: { id: tx.walletId },
-      data: { balance: { increment: reversal } },
+      data: isRobux
+        ? { robuxBalance: { increment: reversal } }
+        : { balance: { increment: reversal } },
     }),
     prisma.walletTransaction.delete({ where: { id: tx.id } }),
   ])
@@ -44,8 +47,9 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     target: { id: tx.wallet.user.id },
     kind: 'WALLET_TX_CANCELLED',
     amount: tx.amount,
+    currency: isRobux ? 'ROBUX' : 'NIS',
     balanceDelta: reversal,
-    balance: updatedWallet?.balance,
+    balance: isRobux ? updatedWallet?.robuxBalance : updatedWallet?.balance,
     description: tx.description,
   })
 

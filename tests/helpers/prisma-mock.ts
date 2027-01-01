@@ -2,7 +2,7 @@ import { vi } from 'vitest'
 
 /** Returns a fresh Prisma mock. Call this inside beforeEach to get a clean slate. */
 export function createPrismaMock() {
-  return {
+  const mock = {
     user: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
@@ -103,8 +103,10 @@ export function createPrismaMock() {
       create: vi.fn(),
       update: vi.fn(),
     },
-    $transaction: vi.fn(),
+    // Interactive transactions run against this same mock; array transactions resolve together.
+    $transaction: vi.fn(async (arg: any): Promise<any> => (typeof arg === 'function' ? arg(mock) : Promise.all(arg))),
   }
+  return mock
 }
 
 export type PrismaMock = ReturnType<typeof createPrismaMock>
