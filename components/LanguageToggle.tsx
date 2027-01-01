@@ -11,10 +11,10 @@ export default function LanguageToggle({ style }: { style?: React.CSSProperties 
       title={lang === 'he' ? 'Switch to English' : 'עבור לעברית'}
       style={{
         padding: '8px 12px',
-        background: 'rgba(255,255,255,0.2)',
-        border: '2px solid rgba(255,255,255,0.4)',
+        background: 'white',
+        border: '1px solid var(--color-line)',
         borderRadius: '10px',
-        color: 'white',
+        color: 'var(--color-brand-deep)',
         fontSize: '13px',
         fontWeight: '700',
         cursor: 'pointer',

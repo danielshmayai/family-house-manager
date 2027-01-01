@@ -18,7 +18,7 @@ const mockVerifyAccess = verifyHouseholdAccess as ReturnType<typeof vi.fn>
 const MEMBER  = { id: 'u1', email: 'alice@x.com', name: 'Alice', householdId: 'hh1', role: 'MEMBER' }
 const MANAGER = { id: 'u2', email: 'bob@x.com',   name: 'Bob',   householdId: 'hh1', role: 'ADMIN'  }
 
-const baseWallet = { id: 'w1', userId: 'u1', balance: 25.50, createdAt: new Date(), updatedAt: new Date(), transactions: [] }
+const baseWallet = { id: 'w1', userId: 'u1', balanceAgorot: 2550, createdAt: new Date(), updatedAt: new Date(), transactions: [] }
 
 beforeEach(async () => {
   prismaMock = createPrismaMock()
@@ -128,8 +128,8 @@ describe('POST /api/wallet', () => {
   it('manager can credit a wallet', async () => {
     mockGetSessionUser.mockResolvedValue(MANAGER)
     prismaMock.user.findUnique.mockResolvedValue({ id: 'u1', householdId: 'hh1' })
-    prismaMock.wallet.upsert.mockResolvedValue({ ...baseWallet, balance: 35.50 })
-    prismaMock.wallet.findUnique.mockResolvedValue({ ...baseWallet, balance: 35.50 })
+    prismaMock.wallet.upsert.mockResolvedValue({ ...baseWallet, balanceAgorot: 3550 })
+    prismaMock.wallet.findUnique.mockResolvedValue({ ...baseWallet, balanceAgorot: 3550 })
     prismaMock.walletTransaction.create.mockResolvedValue({})
     const { status, data } = await callWallet('POST', { body: { userId: 'u1', amount: 10, type: 'CREDIT' } })
     expect(status).toBe(200)
@@ -140,8 +140,8 @@ describe('POST /api/wallet', () => {
   it('manager can debit a wallet', async () => {
     mockGetSessionUser.mockResolvedValue(MANAGER)
     prismaMock.user.findUnique.mockResolvedValue({ id: 'u1', householdId: 'hh1' })
-    prismaMock.wallet.upsert.mockResolvedValue({ ...baseWallet, balance: 15.50 })
-    prismaMock.wallet.findUnique.mockResolvedValue({ ...baseWallet, balance: 15.50 })
+    prismaMock.wallet.upsert.mockResolvedValue({ ...baseWallet, balanceAgorot: 1550 })
+    prismaMock.wallet.findUnique.mockResolvedValue({ ...baseWallet, balanceAgorot: 1550 })
     prismaMock.walletTransaction.create.mockResolvedValue({})
     const { status, data } = await callWallet('POST', { body: { userId: 'u1', amount: 10, type: 'DEBIT' } })
     expect(status).toBe(200)
@@ -192,10 +192,10 @@ describe('POST /api/wallet/convert', () => {
     prismaMock.household.findUnique.mockResolvedValue({ pointToNisRate: 0.1, minPointsConversion: 1 })
     prismaMock.event.aggregate.mockResolvedValue({ _sum: { points: 200 } })
     prismaMock.walletTransaction.aggregate.mockResolvedValue({ _sum: { pointsUsed: 0 } })
-    prismaMock.wallet.upsert.mockResolvedValue({ ...baseWallet, balance: 10 })
-    prismaMock.wallet.update.mockResolvedValue({ ...baseWallet, balance: 10 })
+    prismaMock.wallet.upsert.mockResolvedValue({ ...baseWallet, balanceAgorot: 1000 })
+    prismaMock.wallet.update.mockResolvedValue({ ...baseWallet, balanceAgorot: 1000 })
     prismaMock.walletTransaction.create.mockResolvedValue({})
-    prismaMock.wallet.findUnique.mockResolvedValue({ ...baseWallet, balance: 10 })
+    prismaMock.wallet.findUnique.mockResolvedValue({ ...baseWallet, balanceAgorot: 1000 })
     const { status, data } = await callConvert({ points: 100 })
     expect(status).toBe(200)
     expect(data.pointsUsed).toBe(100)
@@ -356,8 +356,8 @@ describe('PUT /api/wallet/request/[id]', () => {
   it('manager can approve a request and credits wallet', async () => {
     mockGetSessionUser.mockResolvedValue(MANAGER)
     prismaMock.walletRequest.findUnique.mockResolvedValue({ id: 'wr1', status: 'PENDING', householdId: 'hh1', userId: 'u1', amount: 50, description: 'pizza' })
-    prismaMock.wallet.upsert.mockResolvedValue({ id: 'w1', userId: 'u1', balance: 75.50 })
-    prismaMock.wallet.findUnique.mockResolvedValue({ id: 'w1', userId: 'u1', balance: 75.50 })
+    prismaMock.wallet.upsert.mockResolvedValue({ id: 'w1', userId: 'u1', balanceAgorot: 7550 })
+    prismaMock.wallet.findUnique.mockResolvedValue({ id: 'w1', userId: 'u1', balanceAgorot: 7550 })
     const { status, data } = await callWalletRequestReview('wr1', { action: 'APPROVE' })
     expect(status).toBe(200)
     expect(data.status).toBe('APPROVED')

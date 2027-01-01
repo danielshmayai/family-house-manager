@@ -1,7 +1,7 @@
 import type { RecurringPayment } from '@prisma/client'
 import prisma from './prisma'
 import { localDate, localMidnight } from './localTime'
-import { creditWallet } from './money'
+import { balanceNis, creditWallet } from './money'
 import { notifyOnBehalf } from './notify'
 
 /**
@@ -59,7 +59,7 @@ async function payOnePeriod(payment: RecurringPayment, now: Date): Promise<Recur
     target: { id: payment.userId },
     kind: 'WALLET_RECURRING',
     amount: payment.amount,
-    balance: wallet.balance,
+    balance: balanceNis(wallet),
     description: payment.description,
   })
   return { ...payment, nextPayAt }

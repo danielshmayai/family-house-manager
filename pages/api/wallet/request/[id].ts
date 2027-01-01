@@ -2,7 +2,7 @@ import { NextApiRequest, NextApiResponse } from 'next'
 import type { Prisma } from '@prisma/client'
 import prisma from '../../../../lib/prisma'
 import { getSessionUser, isManager } from '../../../../lib/apiAuth'
-import { creditWallet } from '../../../../lib/money'
+import { balanceNis, creditWallet } from '../../../../lib/money'
 import { withLogging } from '../../../../lib/withLogging'
 import { notifyOnBehalf } from '../../../../lib/notify'
 
@@ -69,11 +69,11 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     target: { id: walletReq.userId },
     kind: 'WALLET_REQUEST_APPROVED',
     amount: walletReq.amount,
-    balance: finalWallet.balance,
+    balance: balanceNis(finalWallet),
     description: walletReq.description,
   })
 
-  return res.json({ success: true, status: 'APPROVED', balance: finalWallet.balance })
+  return res.json({ success: true, status: 'APPROVED', balance: balanceNis(finalWallet) })
 }
 
 export default withLogging(handler)

@@ -20,7 +20,7 @@ beforeEach(async () => { f = await createFamily('points') })
 const five = <T,>(fn: () => Promise<T>) => Promise.all(Array.from({ length: 5 }, fn))
 const points = async (userId: string) =>
   (await db.event.aggregate({ where: { recordedById: userId }, _sum: { points: true } }))._sum.points ?? 0
-const balance = async (userId: string) => (await db.wallet.findUnique({ where: { userId } }))?.balance ?? 0
+const balance = async (userId: string) => ((await db.wallet.findUnique({ where: { userId } }))?.balanceAgorot ?? 0) / 100
 const DAY = 24 * 60 * 60_000
 
 describe('recording an activity', () => {

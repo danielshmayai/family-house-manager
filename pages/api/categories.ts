@@ -1,5 +1,6 @@
 import { NextApiRequest, NextApiResponse } from 'next'
 import prisma from '../../lib/prisma'
+import { storeImage } from '../../lib/images'
 import { HouseholdUser, requireManager, withHousehold } from '../../lib/withAuth'
 
 /** True when the category belongs to the caller's household; otherwise responds 404. */
@@ -62,7 +63,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse, user: Househol
           key: key || `category_${Date.now()}`,
           name,
           description,
-          icon,
+          icon: await storeImage(prisma, user.householdId, icon),
           color,
           position: position || 0,
           isActive: isActive !== undefined ? isActive : true,
@@ -82,7 +83,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse, user: Househol
       const updateData: any = {}
       if (payload.name !== undefined) updateData.name = payload.name
       if (payload.description !== undefined) updateData.description = payload.description
-      if (payload.icon !== undefined) updateData.icon = payload.icon
+      if (payload.icon !== undefined) updateData.icon = await storeImage(prisma, user.householdId, payload.icon)
       if (payload.color !== undefined) updateData.color = payload.color
       if (payload.position !== undefined) updateData.position = payload.position
       if (payload.isActive !== undefined) updateData.isActive = payload.isActive

@@ -1,5 +1,6 @@
 import { NextApiRequest, NextApiResponse } from 'next'
 import prisma from '@/lib/prisma'
+import { storeImage } from '@/lib/images'
 import { HouseholdUser, requireManager, withHousehold } from '@/lib/withAuth'
 
 /** True when the activity's category belongs to the household; otherwise responds 404. */
@@ -89,7 +90,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse, user: Househol
           categoryId: category.id,
           name,
           description,
-          icon,
+          icon: await storeImage(prisma, householdId, icon),
           defaultPoints: defaultPoints || 10,
           frequency: frequency || 'DAILY',
           position: position || 0,
@@ -138,7 +139,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse, user: Househol
       const updateData: any = {}
       if (name !== undefined) updateData.name = name
       if (description !== undefined) updateData.description = description
-      if (icon !== undefined) updateData.icon = icon
+      if (icon !== undefined) updateData.icon = await storeImage(prisma, householdId, icon)
       if (defaultPoints !== undefined) updateData.defaultPoints = defaultPoints
       if (frequency !== undefined) updateData.frequency = frequency
       if (position !== undefined) updateData.position = position

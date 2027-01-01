@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client'
 import prisma from '../../lib/prisma'
 import { getSessionUser, verifyHouseholdAccess, isManager } from '../../lib/apiAuth'
 import { rateLimit } from '../../lib/rateLimit'
+import { balanceNis, toAgorot, walletView } from '../../lib/money'
 import { withLogging } from '../../lib/withLogging'
 import { notifyOnBehalf } from '../../lib/notify'
 import { isWalletCurrency } from '../../lib/robux'
@@ -53,8 +54,8 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       const earnedMap = Object.fromEntries(earnedByUser.map((r: { recordedById: string; _sum: { points: number | null } }) => [r.recordedById, r._sum.points ?? 0]))
       const convertedMap = Object.fromEntries(convertedByUser.map((r: { createdById: string; _sum: { pointsUsed: number | null } }) => [r.createdById, r._sum.pointsUsed ?? 0]))
 
-      const memberWalletsWithPoints = memberWallets.map((mw: { user: { id: string; name: string | null }; balance: number; [key: string]: unknown }) => ({
-        ...mw,
+      const memberWalletsWithPoints = memberWallets.map(mw => ({
+        ...walletView(mw),
         availablePoints: Math.max(0, (earnedMap[mw.user.id] ?? 0) - (convertedMap[mw.user.id] ?? 0))
       }))
 
@@ -100,7 +101,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
 
     const availablePoints = (earnedResult._sum.points ?? 0) - (convertedResult._sum.pointsUsed ?? 0)
 
-    return res.json({ ...wallet, availablePoints: Math.max(0, availablePoints) })
+    return res.json({ ...walletView(wallet), availablePoints: Math.max(0, availablePoints) })
   }
 
   // POST — manager adjusts a member's wallet balance
@@ -152,8 +153,8 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     const wallet = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const updated = await tx.wallet.upsert({
         where: { userId },
-        create: currency === 'ROBUX' ? { userId, robuxBalance: delta } : { userId, balance: delta },
-        update: currency === 'ROBUX' ? { robuxBalance: { increment: delta } } : { balance: { increment: delta } },
+        create: currency === 'ROBUX' ? { userId, robuxBalance: delta } : { userId, balanceAgorot: toAgorot(delta) },
+        update: currency === 'ROBUX' ? { robuxBalance: { increment: delta } } : { balanceAgorot: { increment: toAgorot(delta) } },
       })
       await tx.walletTransaction.create({
         data: {
@@ -174,11 +175,11 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       kind: type === 'CREDIT' ? 'WALLET_CREDIT' : 'WALLET_DEBIT',
       amount: parsedAmount,
       currency,
-      balance: currency === 'ROBUX' ? wallet.robuxBalance : wallet.balance,
+      balance: currency === 'ROBUX' ? wallet.robuxBalance : balanceNis(wallet),
       description,
     })
 
-    return res.json({ success: true, balance: wallet.balance, robuxBalance: wallet.robuxBalance })
+    return res.json({ success: true, balance: balanceNis(wallet), robuxBalance: wallet.robuxBalance })
   }
 
   return res.status(405).json({ error: 'Method not allowed' })

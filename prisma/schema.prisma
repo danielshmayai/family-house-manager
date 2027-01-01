@@ -52,6 +52,7 @@ model Household {
   members         User[]
   userTasks       UserTask[]
   walletRequests  WalletRequest[]
+  images          StoredImage[]
 }
 
 model Invite {
@@ -191,7 +192,8 @@ model Wallet {
   id           String              @id @default(cuid())
   userId       String              @unique
   user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  balance      Float               @default(0)
+  balanceAgorot Int                @default(0)
+  legacyBalance Float              @default(0) @map("balance") // value before agorot; no longer updated
   robuxBalance Int                 @default(0)
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
@@ -262,4 +264,16 @@ model Notification {
   createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
+}
+
+// Photos and custom icons. Other tables hold only the URL (/api/image?id=…), so lists stay small.
+model StoredImage {
+  id          String    @id @default(cuid())
+  householdId String
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  contentType String
+  data        Bytes
+  createdAt   DateTime  @default(now())
+
+  @@index([householdId])
 }

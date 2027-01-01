@@ -5,9 +5,21 @@ import { isManager } from '../../lib/apiAuth'
 import { HouseholdUser, withHousehold } from '../../lib/withAuth'
 import { rateLimit } from '../../lib/rateLimit'
 import { notifyOnBehalf } from '../../lib/notify'
+import { imageIdFromUrl, isStorableImage, storeImage } from '../../lib/images'
 import { startOfLocalDay } from '../../lib/localTime'
 
 class AlreadyDoneToday extends Error {}
+
+/** Event metadata as an object. Text that is not a JSON object is kept as a note. */
+function parseMetadata(value: unknown): Record<string, unknown> | null {
+  if (!value) return null
+  if (typeof value === 'object') return { ...value }
+  try {
+    const parsed = JSON.parse(String(value))
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed
+  } catch { /* plain text */ }
+  return { note: String(value) }
+}
 
 async function handler(req: NextApiRequest, res: NextApiResponse, sessionUser: HouseholdUser){
   try{
@@ -35,13 +47,16 @@ async function handler(req: NextApiRequest, res: NextApiResponse, sessionUser: H
         }
       }
 
-      const metaValue = payload.meta || payload.metadata
+      const meta = parseMetadata(payload.meta || payload.metadata)
+      const photo = meta?.photo
+      if (photo && !isStorableImage(photo)) {
+        return res.status(400).json({ error: 'Invalid photo' })
+      }
       const data: Prisma.EventUncheckedCreateInput = {
         eventType: String(payload.eventType),
         recordedById: user.id,
         householdId: sessionUser.householdId,
-        occurredAt,
-        metadata: !metaValue ? null : typeof metaValue === 'string' ? metaValue : JSON.stringify(metaValue)
+        occurredAt
       }
 
       let oncePerDay = false
@@ -56,15 +71,11 @@ async function handler(req: NextApiRequest, res: NextApiResponse, sessionUser: H
           return res.status(400).json({ error: 'Invalid activityId' })
         }
 
-        if (activity.requiresNote && !payload.metadata) {
+        if (activity.requiresNote && !meta?.note) {
           return res.status(400).json({ error: 'This activity requires a note' })
         }
-        if (activity.requiresPhoto) {
-          let meta: any = {}
-          try { meta = JSON.parse(payload.metadata || '{}') } catch {}
-          if (!meta.photo) {
-            return res.status(400).json({ error: 'This activity requires a photo' })
-          }
+        if (activity.requiresPhoto && !photo) {
+          return res.status(400).json({ error: 'This activity requires a photo' })
         }
 
         data.activityId = activity.id
@@ -101,7 +112,11 @@ async function handler(req: NextApiRequest, res: NextApiResponse, sessionUser: H
           })
           if (duplicate) throw new AlreadyDoneToday()
         }
-        return created
+        if (!meta) return created
+        const url = photo ? await storeImage(tx, sessionUser.householdId, photo) : undefined
+        const metadata = JSON.stringify({ ...meta, photo: url })
+        await tx.event.update({ where: { id: created.id }, data: { metadata } })
+        return { ...created, metadata }
       }).catch((err: unknown) => {
         if (err instanceof AlreadyDoneToday) return null
         throw err
@@ -169,7 +184,11 @@ async function handler(req: NextApiRequest, res: NextApiResponse, sessionUser: H
         }
       }
 
-      await prisma.event.delete({ where: { id: eventId } })
+      const photoId = imageIdFromUrl(parseMetadata(event.metadata)?.photo)
+      await prisma.$transaction([
+        prisma.event.delete({ where: { id: eventId } }),
+        prisma.storedImage.deleteMany({ where: { id: photoId ?? '', householdId: sessionUser.householdId } })
+      ])
 
       await notifyOnBehalf({
         actor: sessionUser,

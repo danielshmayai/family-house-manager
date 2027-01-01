@@ -22,7 +22,10 @@ async function handler(req: NextApiRequest, res: NextApiResponse, { householdId 
     // Single query for all events in the household (fixes N+1)
     const eventsWhere: any = { householdId }
     if (since) eventsWhere.occurredAt = { gte: since }
-    const allEvents = await prisma.event.findMany({ where: eventsWhere })
+    const allEvents = await prisma.event.findMany({
+      where: eventsWhere,
+      select: { recordedById: true, eventType: true, points: true, activityId: true },
+    })
 
     // Group events by user
     const eventsByUser = new Map<string, typeof allEvents>()

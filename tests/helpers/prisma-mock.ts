@@ -46,9 +46,14 @@ export function createPrismaMock() {
       findMany: vi.fn(),
       findFirst: vi.fn(),
       create: vi.fn(),
+      update: vi.fn(),
       delete: vi.fn(),
       deleteMany: vi.fn(),
       aggregate: vi.fn(),
+    },
+    storedImage: {
+      create: vi.fn(),
+      deleteMany: vi.fn(),
     },
     task: {
       findUnique: vi.fn(),

@@ -1,6 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next'
 import prisma from '../../../../lib/prisma'
 import { getSessionUser, isManager } from '../../../../lib/apiAuth'
+import { balanceNis, toAgorot } from '../../../../lib/money'
 import { withLogging } from '../../../../lib/withLogging'
 import { notifyOnBehalf } from '../../../../lib/notify'
 
@@ -39,7 +40,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
         where: { id: tx.walletId },
         data: isRobux
           ? { robuxBalance: { increment: reversal } }
-          : { balance: { increment: reversal } },
+          : { balanceAgorot: { increment: toAgorot(reversal) } },
       }),
       prisma.walletTransaction.delete({ where: { id: tx.id } }),
     ])
@@ -58,7 +59,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     amount: tx.amount,
     currency: isRobux ? 'ROBUX' : 'NIS',
     balanceDelta: reversal,
-    balance: isRobux ? updatedWallet?.robuxBalance : updatedWallet?.balance,
+    balance: isRobux ? updatedWallet.robuxBalance : balanceNis(updatedWallet),
     description: tx.description,
   })
 
