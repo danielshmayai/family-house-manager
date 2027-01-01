@@ -96,7 +96,7 @@ describe('POST /api/events', () => {
     prismaMock.event.create.mockResolvedValue({ id: 'ev3', eventType: 'TASK_COMPLETED', recordedById: 'u1', householdId: 'hh1', points: 0, activity: null })
 
     await callHandler('POST', { body: { eventType: 'TASK_COMPLETED', recordedById: 'u1', activityId: 'act1', meta: { key: 'val' } } })
-    const callArg = prismaMock.event.create.mock.calls[0][0]
+    const callArg = prismaMock.event.update.mock.calls[0][0]
     expect(callArg.data.metadata).toBe('{"key":"val"}')
   })
 })

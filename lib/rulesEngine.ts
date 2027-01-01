@@ -2,6 +2,8 @@ import prisma from './prisma'
 import { Event as EventModel } from '@prisma/client'
 import { localDate, startOfLocalDay } from './localTime'
 
+type ScoredEvent = Pick<EventModel, 'eventType' | 'points' | 'activityId'>
+
 export type PointsResult = {
   userId: string
   points: number
@@ -18,7 +20,7 @@ export async function computePointsForUser(userId: string, householdId: string, 
 }
 
 /** Compute points from a pre-fetched array of events (avoids N+1 queries) */
-export function computePointsFromEvents(userId: string, events: EventModel[]): PointsResult {
+export function computePointsFromEvents(userId: string, events: ScoredEvent[]): PointsResult {
   let total = 0
   let activitiesCount = 0
   const breakdown: PointsResult['breakdown'] = []
@@ -34,7 +36,7 @@ export function computePointsFromEvents(userId: string, events: EventModel[]): P
   return { userId, points: total, activitiesCount, breakdown }
 }
 
-export function pointsForEvent(e: EventModel): number {
+export function pointsForEvent(e: ScoredEvent): number {
   // If points are stored on the event (activity completions), use those directly
   if (e.points > 0) return e.points
 

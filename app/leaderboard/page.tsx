@@ -67,7 +67,7 @@ export default function Leaderboard() {
       fontFamily: 'system-ui', minHeight: '100vh', paddingBottom: '100px'
     }}>
       <div style={{ marginBottom: '16px', display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
-        <LanguageToggle style={{ background: '#667eea', border: '2px solid #764ba2' }} />
+        <LanguageToggle />
       </div>
 
       <div style={{ marginBottom: 'clamp(16px, 4vw, 24px)', textAlign: 'center' }}>

@@ -20,7 +20,7 @@ const access = verifyHouseholdAccess as ReturnType<typeof vi.fn>
 
 const MEMBER = { id: 'u1', name: 'Alice', householdId: 'hh1', role: 'MEMBER' }
 const MANAGER = { id: 'u2', name: 'Bob', householdId: 'hh1', role: 'MANAGER' }
-const wallet = { id: 'w1', userId: 'u1', balance: 5, robuxBalance: 60 }
+const wallet = { id: 'w1', userId: 'u1', balanceAgorot: 500, robuxBalance: 60 }
 
 beforeEach(async () => {
   prismaMock = createPrismaMock()
@@ -72,7 +72,7 @@ describe('POST /api/wallet/convert with Robux', () => {
     setup()
     const { data } = await convert({ points: 300 })
     expect(data).toMatchObject({ nisAdded: 3, robuxAdded: 0 })
-    expect(prismaMock.wallet.update.mock.calls[0][0].data).toEqual({ balance: { increment: 3 } })
+    expect(prismaMock.wallet.update.mock.calls[0][0].data).toEqual({ balanceAgorot: { increment: 300 } })
   })
 
   it('counts points already spent in either currency', async () => {

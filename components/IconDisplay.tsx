@@ -5,11 +5,11 @@ import React from 'react'
  * Renders an icon that can be either:
  * - An emoji string (e.g. "🏠")
  * - A data URI image (e.g. "data:image/png;base64,...")
- * - A URL to an image (e.g. "https://..." or "/uploads/...")
+ * - A URL to an image (e.g. "https://..." or "/api/image?id=...")
  */
 export function isImageIcon(icon: string | undefined | null): boolean {
   if (!icon) return false
-  return icon.startsWith('data:image') || icon.startsWith('http') || icon.startsWith('/uploads')
+  return icon.startsWith('data:image') || icon.startsWith('http') || icon.startsWith('/uploads') || icon.startsWith('/api/image')
 }
 
 type IconDisplayProps = {

@@ -14,6 +14,16 @@ export type ChangelogVersion = {
 
 export const CHANGELOG: ChangelogVersion[] = [
   {
+    version: '2.3.0',
+    date: '2027-01-01',
+    changes: [
+      { type: 'improved', en: 'Photos no longer slow down History and Home', he: 'תמונות כבר לא מאטות את ההיסטוריה ואת מסך הבית' },
+      { type: 'improved', en: 'Bigger buttons that are easier to tap, and a language switch you can see on every page', he: 'כפתורים גדולים ונוחים יותר ללחיצה, ומתג שפה שרואים בכל דף' },
+      { type: 'fix', en: 'Wallet balances are exact to the agora, and recurring payments arrive on time even when nobody opens the app', he: 'יתרות הארנק מדויקות עד האגורה, ותשלומים קבועים מגיעים בזמן גם כשאף אחד לא פותח את האפליקציה' },
+      { type: 'fix', en: 'Deleting an activity keeps the points and history already earned from it', he: 'מחיקת פעילות שומרת על הנקודות וההיסטוריה שכבר נצברו ממנה' },
+    ],
+  },
+  {
     version: '2.2.0',
     date: '2027-01-01',
     changes: [

@@ -37,7 +37,7 @@ describe('Robux wallet against a real database', () => {
     const tx = (await wallet()).transactions.find(t => t.currency === 'ROBUX')!
     const results = await Promise.all([1, 2, 3].map(() => call(cancel, 'DELETE', { as: f.manager.id, query: { id: tx.id } })))
     expect(results.map(r => r.status).sort()).toEqual([200, 404, 404])
-    expect(await wallet()).toMatchObject({ balance: 3, robuxBalance: 0 })
+    expect(await wallet()).toMatchObject({ balanceAgorot: 300, robuxBalance: 0 })
     expect(await available()).toBe(700)
   })
 

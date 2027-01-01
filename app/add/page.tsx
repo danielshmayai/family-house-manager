@@ -134,7 +134,7 @@ export default function QuickCompletePage(){
               display: 'flex',
               alignItems: 'center',
               gap: '6px',
-              minHeight: '40px',
+              minHeight: '44px',
               WebkitTapHighlightColor: 'transparent'
             }}
           >

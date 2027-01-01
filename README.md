@@ -1,114 +1,39 @@
-Family House Manager
+# Family House Manager
 
-Mobile-first playful app for family shared tasks, points and leaderboards.
+Mobile-first app for family chores, points, rewards and pocket money. Hebrew (RTL) and English.
+Next.js App Router, Prisma with SQLite, NextAuth.
 
-Run (Windows):
+## Run locally
 
-1. cd into the project
+Needs Node 22 or later (production runs 24).
 
 ```bash
-cd C:/Daniel/AI/apps/family-house-manager
 npm install
-```
-
-2. Set up environment variable `DATABASE_URL` in a `.env` file, e.g.:
-
-```
-DATABASE_URL="file:./dev.db"
-```
-
-3. Generate Prisma client and migrate
-
-```bash
-npx prisma generate
-npx prisma migrate dev --name init
-npm run seed
-```
-
-4. Run dev server
-
-```bash
+cp .env.example .env      # then set NEXTAUTH_SECRET
+npx prisma migrate deploy
+npm run seed              # optional demo data: admin@demo.com / password
 npm run dev
 ```
 
-Notes:
-- This project uses Next.js App Router and Prisma with SQLite.
-- API routes exist under `pages/api/*` for auth, households, tasks, events, leaderboard.
-- `lib/rulesEngine.ts` contains the rules engine; extend `pointsForEvent` for new rules.
-- To add a new category, create a `Category` row and add tasks with metadata.
+## Structure
 
-## Testing
+- `app/` holds the pages. The parts of each screen are in `components/<screen>/`.
+- `pages/api/` holds the API. Every private route checks the session, role and household (`lib/withAuth.ts`, `lib/apiAuth.ts`).
+- `lib/` holds shared rules: points (`rulesEngine.ts`), money (`money.ts`), dates (`localTime.ts`), images (`images.ts`).
+- `prisma/migrations/` changes tables. `data-migrations/` changes rows, once, when the server starts.
 
-The project includes comprehensive test suites covering both API and UI functionality.
+Points are never stored as a total. They are the sum of `Event` rows minus what was converted in the wallet.
+Wallet balances are whole agorot in `balanceAgorot`; the API returns them in shekels.
 
-### API Integration Tests (100% passing)
-
-Tests all backend endpoints including user registration, authentication, tasks, events, households, and leaderboard.
-
-**Run tests (Windows):**
+## Tests
 
 ```bash
-# Unit and integration tests (no server needed):
-npm test
-
-# UI scripts:
-# Terminal 1 - Start server:
-set DATABASE_URL=file:./dev.db
-npm run dev
-
-# Terminal 2 - Run tests:
-node tests/ui_smoke.test.js
+npm test              # unit tests, and API tests against a real SQLite database
+npm run lint
+npx playwright test   # browser tests, against a running server
 ```
 
-**Test Coverage:**
-- User registration and validation
-- Duplicate email detection
-- User listing
-- Task and category management
-- Household operations
-- Event creation and retrieval
-- Leaderboard functionality
-- 404 error handling
-- Input validation
-
-### UI Sanity Tests (100% passing)
-
-Tests critical user flows and UI components using Playwright for browser automation.
-
-**Run tests (Windows):**
-
-```bash
-# Using batch script (starts server automatically):
-cmd /c run-ui-tests.bat
-
-# Or manually:
-# Terminal 1 - Start server:
-set DATABASE_URL=file:./dev.db
-npm run dev
-
-# Terminal 2 - Run tests:
-node tests/ui.test.js
-```
-
-**Test Coverage:**
-- Homepage loads correctly
-- Sign in/Sign up pages render forms
-- Authentication flows (login/logout)
-- Today page displays all sections (profile, tabs, quick actions, checklist, timeline)
-- Quick actions grid is interactive
-- Tab navigation works
-- Checklist displays tasks
-- Timeline shows recent events
-- Header shows correct auth state
-- Responsive design (mobile viewport)
-
-See [tests/README.md](tests/README.md) for manual testing instructions and troubleshooting.
-
-## Demo Credentials
-
-After seeding, you can log in with:
-- Email: `admin@demo.com`
-- Password: `password`
+See [tests/README.md](tests/README.md).
 
 ## Production
 

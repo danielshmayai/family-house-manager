@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client'
 import prisma from '../../../lib/prisma'
 import { getSessionUser } from '../../../lib/apiAuth'
 import { rateLimit } from '../../../lib/rateLimit'
+import { balanceNis, toAgorot } from '../../../lib/money'
 import { withLogging } from '../../../lib/withLogging'
 import { isWalletCurrency, minPointsForOneRobux, pointsToRobux } from '../../../lib/robux'
 
@@ -93,7 +94,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       where: { userId: sessionUser.id },
       data: currency === 'ROBUX'
         ? { robuxBalance: { increment: amount } }
-        : { balance: { increment: amount } },
+        : { balanceAgorot: { increment: toAgorot(amount) } },
     })
 
     await tx.walletTransaction.create({
@@ -123,7 +124,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     currency,
     nisAdded: currency === 'NIS' ? amount : 0,
     robuxAdded: currency === 'ROBUX' ? amount : 0,
-    balance: result.wallet.balance,
+    balance: balanceNis(result.wallet),
     robuxBalance: result.wallet.robuxBalance
   })
 }

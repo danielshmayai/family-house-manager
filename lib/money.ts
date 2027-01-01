@@ -10,6 +10,17 @@ export function parseAmount(value: unknown): number | null {
   return amount > 0 && amount <= MAX_AMOUNT ? amount : null
 }
 
+/** Balances are stored as whole agorot, because adding up fractions of a shekel drifts. */
+export const toAgorot = (nis: number): number => Math.round(nis * 100)
+export const balanceNis = (wallet: Pick<Wallet, 'balanceAgorot'>): number => wallet.balanceAgorot / 100
+
+/** The wallet as the API returns it, with its balance in shekels. */
+export function walletView<W extends Pick<Wallet, 'balanceAgorot' | 'legacyBalance'>>(
+  { balanceAgorot, legacyBalance: _legacyBalance, ...wallet }: W,
+): Omit<W, 'balanceAgorot' | 'legacyBalance'> & { balance: number } {
+  return { ...wallet, balance: balanceAgorot / 100 }
+}
+
 /** Adds money to a wallet and writes the matching ledger row. Call it inside a transaction. */
 export async function creditWallet(
   tx: Prisma.TransactionClient,
@@ -23,8 +34,8 @@ export async function creditWallet(
 ): Promise<Wallet> {
   const wallet = await tx.wallet.upsert({
     where: { userId },
-    create: { userId, balance: amount },
-    update: { balance: { increment: amount } },
+    create: { userId, balanceAgorot: toAgorot(amount) },
+    update: { balanceAgorot: { increment: toAgorot(amount) } },
   })
   await tx.walletTransaction.create({
     data: { walletId: wallet.id, amount, type, description: description || null, createdById },

@@ -1,5 +1,5 @@
 'use client'
-import React, { useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSession, signOut } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { useLang } from '@/lib/language-context'
@@ -7,16 +7,12 @@ import { t } from '@/lib/i18n'
 import LanguageToggle from '@/components/LanguageToggle'
 import Sheet from '@/components/ui/Sheet'
 import { useConfirm } from '@/components/ui/ConfirmProvider'
-
-type User = {
-  id: string
-  name: string | null
-  email: string
-  role: string
-  householdId: string | null
-  createdAt: string
-  setupPending?: boolean
-}
+import { User } from '@/components/users/shared'
+import { ResetPasswordModal } from '@/components/users/ResetPasswordModal'
+import { InviteModal } from '@/components/users/InviteModal'
+import { AddMemberModal } from '@/components/users/AddMemberModal'
+import { EditMemberModal } from '@/components/users/EditMemberModal'
+import { MemberCard } from '@/components/users/MemberCard'
 
 export default function UsersPage(){
   const { data: session, update: updateSession } = useSession()
@@ -233,7 +229,7 @@ export default function UsersPage(){
                 fontWeight: '700',
                 cursor: 'pointer',
                 color: 'white',
-                minHeight: '40px',
+                minHeight: '44px',
                 WebkitTapHighlightColor: 'transparent'
               }}
             >
@@ -270,191 +266,19 @@ export default function UsersPage(){
             const isPending = !!user.setupPending
 
             return (
-              <div
-                key={user.id}
-                style={{
-                  background: 'white',
-                  border: isCurrentUser ? '3px solid #667eea' : '2px solid #E5E7EB',
-                  borderRadius: '16px',
-                  padding: 'clamp(16px, 4vw, 24px)',
-                  boxShadow: '0 2px 8px rgba(0,0,0,0.05)',
-                  transition: 'transform 0.2s, box-shadow 0.2s',
-                  position: 'relative',
-                  WebkitTapHighlightColor: 'transparent'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.transform = 'translateY(-4px)'
-                  e.currentTarget.style.boxShadow = '0 8px 16px rgba(0,0,0,0.1)'
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.transform = 'translateY(0)'
-                  e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.05)'
-                }}
-              >
-                {isCurrentUser && (
-                  <div style={{
-                    position: 'absolute',
-                    top: '12px',
-                    right: '12px',
-                    background: '#667eea',
-                    color: 'white',
-                    padding: '4px 12px',
-                    borderRadius: '8px',
-                    fontSize: '12px',
-                    fontWeight: '700'
-                  }}>
-                    {t(lang, 'youBadge')}
-                  </div>
-                )}
-
-                {isPending && (
-                  <div style={{
-                    position: 'absolute',
-                    top: '12px',
-                    left: '12px',
-                    background: '#FEF3C7',
-                    color: '#92400E',
-                    padding: '4px 10px',
-                    borderRadius: '8px',
-                    fontSize: '11px',
-                    fontWeight: '700'
-                  }}>
-                    {t(lang, 'pendingSetup')}
-                  </div>
-                )}
-
-                {/* Avatar */}
-                <div style={{
-                  width: 'clamp(64px, 16vw, 80px)',
-                  height: 'clamp(64px, 16vw, 80px)',
-                  borderRadius: '50%',
-                  background: isPending
-                    ? 'linear-gradient(135deg, #D1D5DB, #9CA3AF)'
-                    : `linear-gradient(135deg, ${getGradientColors(user.name || user.email)})`,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: 'clamp(28px, 7vw, 36px)',
-                  fontWeight: '700',
-                  color: 'white',
-                  margin: '0 auto clamp(12px, 3vw, 16px)'
-                }}>
-                  {isPending ? '⏳' : (user.name || user.email).charAt(0).toUpperCase()}
-                </div>
-
-                {/* User Info */}
-                <div style={{ textAlign: 'center', marginBottom: 'clamp(12px, 3vw, 16px)' }}>
-                  <div style={{
-                    fontSize: 'clamp(16px, 4vw, 20px)',
-                    fontWeight: '700',
-                    marginBottom: '4px',
-                    wordBreak: 'break-word'
-                  }}>
-                    {user.name || t(lang, 'unnamed')}
-                  </div>
-                  <div style={{
-                    fontSize: 'clamp(12px, 3vw, 14px)',
-                    color: '#666',
-                    marginBottom: '8px',
-                    wordBreak: 'break-all'
-                  }}>
-                    {user.email}
-                  </div>
-
-                  {/* Role Badge */}
-                  <div style={{
-                    display: 'inline-block',
-                    padding: '6px 16px',
-                    borderRadius: '20px',
-                    fontSize: 'clamp(10px, 2.5vw, 12px)',
-                    fontWeight: '700',
-                    background: user.role === 'ADMIN' ? '#FEF3C7' : user.role === 'MANAGER' ? '#E0E7FF' : '#DBEAFE',
-                    color: user.role === 'ADMIN' ? '#92400E' : user.role === 'MANAGER' ? '#3730A3' : '#1E40AF'
-                  }}>
-                    {user.role === 'ADMIN' ? t(lang, 'roleAdmin') : user.role === 'MANAGER' ? t(lang, 'roleManager') : t(lang, 'roleMember')}
-                  </div>
-                </div>
-
-                {/* Member Since */}
-                <div style={{
-                  fontSize: 'clamp(11px, 2.5vw, 12px)',
-                  color: '#999',
-                  textAlign: 'center',
-                  marginBottom: 'clamp(12px, 3vw, 16px)',
-                  paddingTop: 'clamp(10px, 2.5vw, 12px)',
-                  borderTop: '1px solid #E5E7EB'
-                }}>
-                  {t(lang, 'memberSince')} {new Date(user.createdAt).toLocaleDateString(lang === 'he' ? 'he-IL' : 'en-US', {
-                    month: 'short',
-                    day: 'numeric',
-                    year: 'numeric'
-                  })}
-                </div>
-
-                {/* Actions — collapsed behind a ⋯ menu */}
-                {isManager && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <button
-                      onClick={() => setMenuOpenFor(menuOpenFor === user.id ? null : user.id)}
-                      aria-label={lang === 'he' ? 'פעולות' : 'Actions'}
-                      aria-expanded={menuOpenFor === user.id}
-                      style={{
-                        alignSelf: 'flex-end',
-                        minHeight: '36px', minWidth: '44px',
-                        padding: '6px 12px',
-                        background: menuOpenFor === user.id ? '#E5E7EB' : '#F3F4F6',
-                        border: 'none', borderRadius: '8px',
-                        fontSize: '18px', fontWeight: '800', lineHeight: 1,
-                        cursor: 'pointer', color: '#374151',
-                        WebkitTapHighlightColor: 'transparent'
-                      }}
-                    >
-                      ⋯
-                    </button>
-                    {menuOpenFor === user.id && (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                        <button
-                          onClick={() => { setMenuOpenFor(null); openEditModal(user) }}
-                          style={{
-                            minHeight: '44px', padding: 'clamp(8px, 2vw, 10px)',
-                            background: '#F3F4F6', border: 'none', borderRadius: '8px',
-                            fontSize: 'clamp(12px, 3vw, 14px)', fontWeight: '600',
-                            cursor: 'pointer', color: '#374151', WebkitTapHighlightColor: 'transparent'
-                          }}
-                        >
-                          ✏️ {t(lang, 'edit')}
-                        </button>
-                        {!isCurrentUser && !isPending && (
-                          <button
-                            onClick={() => { setMenuOpenFor(null); setResetTarget(user); setResetPassword('') }}
-                            style={{
-                              minHeight: '44px', padding: 'clamp(8px, 2vw, 10px)',
-                              background: '#FFF7ED', border: 'none', borderRadius: '8px',
-                              fontSize: 'clamp(12px, 3vw, 14px)', fontWeight: '600',
-                              cursor: 'pointer', color: '#92400E', WebkitTapHighlightColor: 'transparent'
-                            }}
-                          >
-                            🔑 {t(lang, 'resetPassword')}
-                          </button>
-                        )}
-                        {!isCurrentUser && (
-                          <button
-                            onClick={() => { setMenuOpenFor(null); removeUser(user.id) }}
-                            style={{
-                              minHeight: '44px', padding: 'clamp(8px, 2vw, 10px)',
-                              background: '#FEE2E2', border: 'none', borderRadius: '8px',
-                              fontSize: 'clamp(12px, 3vw, 14px)', fontWeight: '600',
-                              cursor: 'pointer', color: '#991B1B', WebkitTapHighlightColor: 'transparent'
-                            }}
-                          >
-                            🗑️ {t(lang, 'remove')}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
+              <MemberCard key={user.id}
+                user={user}
+                isCurrentUser={isCurrentUser}
+                lang={lang}
+                isPending={isPending}
+                isManager={isManager}
+                setMenuOpenFor={setMenuOpenFor}
+                menuOpenFor={menuOpenFor}
+                openEditModal={openEditModal}
+                setResetTarget={setResetTarget}
+                setResetPassword={setResetPassword}
+                removeUser={removeUser}
+              />
             )
           })}
         </div>
@@ -520,508 +344,61 @@ export default function UsersPage(){
 
       {/* Edit User Modal */}
       {showEditModal && editingUser && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(0,0,0,0.5)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1000
-        }}>
-          <div style={{
-            background: 'white',
-            borderRadius: '16px',
-            padding: 'clamp(16px, 4vw, 32px)',
-            maxWidth: '500px',
-            width: '90%',
-            margin: '16px'
-          }}>
-            <h2 style={{ margin: '0 0 clamp(16px, 4vw, 24px)', fontSize: 'clamp(18px, 4.5vw, 24px)', fontWeight: '700' }}>
-              {t(lang, 'editUser')}
-            </h2>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              <div>
-                <label style={{ display: 'block', marginBottom: '8px', fontSize: '14px', fontWeight: '600' }}>
-                  {t(lang, 'nameLabel')}
-                </label>
-                <input
-                  type="text"
-                  value={editingUser.name || ''}
-                  onChange={e => setEditingUser({ ...editingUser, name: e.target.value })}
-                  style={{
-                    width: '100%',
-                    padding: '12px',
-                    border: '2px solid #E5E7EB',
-                    borderRadius: '8px',
-                    fontSize: '16px'
-                  }}
-                  placeholder="Enter user name"
-                />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', marginBottom: '8px', fontSize: '14px', fontWeight: '600' }}>
-                  {t(lang, 'roleLabel')}
-                </label>
-                <select
-                  value={editingUser.role}
-                  onChange={e => setEditingUser({ ...editingUser, role: e.target.value })}
-                  style={{
-                    width: '100%',
-                    padding: '12px',
-                    border: '2px solid #E5E7EB',
-                    borderRadius: '8px',
-                    fontSize: '16px'
-                  }}
-                >
-                  <option value="MEMBER">{t(lang, 'roleMember')}</option>
-                  <option value="MANAGER">{t(lang, 'roleManager')}</option>
-                  <option value="ADMIN">{t(lang, 'roleAdmin')}</option>
-                </select>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', gap: '12px', marginTop: '24px' }}>
-              <button
-                onClick={() => updateUser(editingUser.id, {
-                  name: editingUser.name,
-                  role: editingUser.role
-                })}
-                style={{
-                  flex: 1,
-                  padding: '14px',
-                  background: '#667eea',
-                  color: 'white',
-                  border: 'none',
-                  borderRadius: '8px',
-                  fontSize: '16px',
-                  fontWeight: '600',
-                  cursor: 'pointer'
-                }}
-              >
-                {t(lang, 'saveChanges')}
-              </button>
-              <button
-                onClick={() => {
-                  setShowEditModal(false)
-                  setEditingUser(null)
-                }}
-                style={{
-                  flex: 1,
-                  padding: '14px',
-                  background: '#F3F4F6',
-                  color: '#374151',
-                  border: 'none',
-                  borderRadius: '8px',
-                  fontSize: '16px',
-                  fontWeight: '600',
-                  cursor: 'pointer'
-                }}
-              >
-                {t(lang, 'cancel')}
-              </button>
-            </div>
-          </div>
-        </div>
+        <EditMemberModal
+          lang={lang}
+          editingUser={editingUser}
+          setEditingUser={setEditingUser}
+          updateUser={updateUser}
+          setShowEditModal={setShowEditModal}
+        />
       )}
 
       {/* Add Member Manually Modal */}
       {showAddMemberModal && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0,0,0,0.5)', display: 'flex',
-          alignItems: 'center', justifyContent: 'center', zIndex: 1000
-        }}>
-          <div style={{
-            background: 'white', borderRadius: '16px',
-            padding: 'clamp(16px, 4vw, 32px)', maxWidth: '500px',
-            width: '90%', margin: '16px'
-          }}>
-            <h2 style={{ margin: '0 0 8px', fontSize: 'clamp(18px, 4.5vw, 24px)', fontWeight: '700' }}>
-              {t(lang, 'addMemberTitle')}
-            </h2>
-            <p style={{ color: '#6B7280', fontSize: '14px', margin: '0 0 24px' }}>
-              {t(lang, 'addMemberDesc')}
-            </p>
-
-            {!setupLink ? (
-              <>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                  <div>
-                    <label style={{ display: 'block', marginBottom: '8px', fontSize: '14px', fontWeight: '600' }}>
-                      {t(lang, 'memberNameLabel')}
-                    </label>
-                    <input
-                      type="text"
-                      value={addName}
-                      onChange={e => setAddName(e.target.value)}
-                      style={{ width: '100%', padding: '12px', border: '2px solid #E5E7EB', borderRadius: '8px', fontSize: '16px', boxSizing: 'border-box' }}
-                      placeholder={lang === 'he' ? 'ישראל ישראלי' : 'Jane Smith'}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', marginBottom: '8px', fontSize: '14px', fontWeight: '600' }}>
-                      {t(lang, 'memberEmailLabel')}
-                    </label>
-                    <input
-                      type="email"
-                      value={addEmail}
-                      onChange={e => setAddEmail(e.target.value)}
-                      style={{ width: '100%', padding: '12px', border: '2px solid #E5E7EB', borderRadius: '8px', fontSize: '16px', boxSizing: 'border-box' }}
-                      placeholder="member@example.com"
-                    />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', marginBottom: '8px', fontSize: '14px', fontWeight: '600' }}>
-                      {t(lang, 'memberRoleLabel')}
-                    </label>
-                    <select
-                      value={addRole}
-                      onChange={e => setAddRole(e.target.value)}
-                      style={{ width: '100%', padding: '12px', border: '2px solid #E5E7EB', borderRadius: '8px', fontSize: '16px' }}
-                    >
-                      <option value="MEMBER">{t(lang, 'roleMember')}</option>
-                      <option value="MANAGER">{t(lang, 'roleManager')}</option>
-                    </select>
-                  </div>
-                  {addError && (
-                    <div style={{ padding: '12px', borderRadius: '8px', background: '#FEE2E2', color: '#991B1B', fontWeight: '600', fontSize: '14px' }}>
-                      {addError}
-                    </div>
-                  )}
-                </div>
-
-                <div style={{ display: 'flex', gap: '12px', marginTop: '24px' }}>
-                  <button
-                    onClick={addMemberManually}
-                    disabled={addLoading || !addName.trim() || !addEmail.trim()}
-                    style={{
-                      flex: 1, padding: '14px',
-                      background: addLoading || !addName.trim() || !addEmail.trim() ? '#9CA3AF' : '#10B981',
-                      color: 'white', border: 'none', borderRadius: '8px',
-                      fontSize: '16px', fontWeight: '600',
-                      cursor: addLoading || !addName.trim() || !addEmail.trim() ? 'not-allowed' : 'pointer',
-                      minHeight: '48px'
-                    }}
-                  >
-                    {addLoading ? t(lang, 'addingMember') : t(lang, 'addMemberBtn')}
-                  </button>
-                  <button
-                    onClick={closeAddMember}
-                    style={{
-                      flex: 1, padding: '14px', background: '#F3F4F6',
-                      color: '#374151', border: 'none', borderRadius: '8px',
-                      fontSize: '16px', fontWeight: '600', cursor: 'pointer', minHeight: '48px'
-                    }}
-                  >
-                    {t(lang, 'cancel')}
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <div style={{
-                  background: '#F0FDF4', border: '2px solid #10B981',
-                  borderRadius: '12px', padding: '20px', marginBottom: '16px'
-                }}>
-                  <div style={{ fontSize: '14px', color: '#059669', marginBottom: '12px', fontWeight: '600' }}>
-                    {t(lang, 'setupLinkReady')}
-                  </div>
-                  <div style={{
-                    background: 'white', padding: '12px', borderRadius: '8px',
-                    fontSize: '13px', wordBreak: 'break-all', color: '#374151',
-                    fontFamily: 'monospace', userSelect: 'all'
-                  }}>
-                    {setupLink}
-                  </div>
-                  <button
-                    onClick={() => {
-                      navigator.clipboard.writeText(setupLink)
-                      alertDialog({ title: t(lang, 'linkCopied') })
-                    }}
-                    style={{
-                      width: '100%', marginTop: '12px', padding: '10px',
-                      background: '#10B981', color: 'white', border: 'none',
-                      borderRadius: '8px', fontSize: '14px', fontWeight: '600', cursor: 'pointer'
-                    }}
-                  >
-                    {t(lang, 'copyLink')}
-                  </button>
-                </div>
-                <p style={{ fontSize: '14px', color: '#666', marginBottom: '20px' }}>
-                  {t(lang, 'setupLinkDesc')}
-                </p>
-                <button
-                  onClick={closeAddMember}
-                  style={{
-                    width: '100%', padding: '14px', background: '#F3F4F6',
-                    color: '#374151', border: 'none', borderRadius: '8px',
-                    fontSize: '16px', fontWeight: '600', cursor: 'pointer'
-                  }}
-                >
-                  {t(lang, 'close')}
-                </button>
-              </>
-            )}
-          </div>
-        </div>
+        <AddMemberModal
+          lang={lang}
+          setupLink={setupLink}
+          addName={addName}
+          setAddName={setAddName}
+          addEmail={addEmail}
+          setAddEmail={setAddEmail}
+          addRole={addRole}
+          setAddRole={setAddRole}
+          addError={addError}
+          addMemberManually={addMemberManually}
+          addLoading={addLoading}
+          closeAddMember={closeAddMember}
+          alertDialog={alertDialog}
+        />
       )}
 
       {/* Invite Member Modal */}
       {showInviteModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(0,0,0,0.5)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1000
-        }}>
-          <div style={{
-            background: 'white',
-            borderRadius: '16px',
-            padding: 'clamp(16px, 4vw, 32px)',
-            maxWidth: '500px',
-            width: '90%',
-            margin: '16px'
-          }}>
-            <h2 style={{ margin: '0 0 clamp(16px, 4vw, 24px)', fontSize: 'clamp(18px, 4.5vw, 24px)', fontWeight: '700' }}>
-              {t(lang, 'inviteNewMember')}
-            </h2>
-
-            {!inviteCode ? (
-              <>
-                <div style={{ marginBottom: '16px' }}>
-                  <label style={{ display: 'block', marginBottom: '8px', fontSize: '14px', fontWeight: '600' }}>
-                    {t(lang, 'emailOptional')}
-                  </label>
-                  <input
-                    type="email"
-                    value={inviteEmail}
-                    onChange={e => setInviteEmail(e.target.value)}
-                    style={{
-                      width: '100%',
-                      padding: '12px',
-                      border: '2px solid #E5E7EB',
-                      borderRadius: '8px',
-                      fontSize: '16px'
-                    }}
-                    placeholder="member@example.com"
-                  />
-                  <p style={{ fontSize: '12px', color: '#666', margin: '8px 0 0' }}>
-                    {t(lang, 'emailOptionalNote')}
-                  </p>
-                </div>
-
-                <div style={{ display: 'flex', gap: '12px', marginTop: '24px' }}>
-                  <button
-                    onClick={generateInvite}
-                    disabled={inviteLoading}
-                    style={{
-                      flex: 1,
-                      padding: '14px',
-                      background: inviteLoading ? '#9CA3AF' : '#667eea',
-                      color: 'white',
-                      border: 'none',
-                      borderRadius: '8px',
-                      fontSize: '16px',
-                      fontWeight: '600',
-                      cursor: inviteLoading ? 'not-allowed' : 'pointer',
-                      minHeight: '48px'
-                    }}
-                  >
-                    {inviteLoading ? t(lang, 'generating') : t(lang, 'generateInviteCode')}
-                  </button>
-                  <button
-                    onClick={() => {
-                      setShowInviteModal(false)
-                      setInviteEmail('')
-                    }}
-                    style={{
-                      flex: 1,
-                      padding: '14px',
-                      background: '#F3F4F6',
-                      color: '#374151',
-                      border: 'none',
-                      borderRadius: '8px',
-                      fontSize: '16px',
-                      fontWeight: '600',
-                      cursor: 'pointer',
-                      minHeight: '48px'
-                    }}
-                  >
-                    {t(lang, 'cancel')}
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <div style={{
-                  background: '#F0FDF4',
-                  border: '2px solid #10B981',
-                  borderRadius: '12px',
-                  padding: '20px',
-                  marginBottom: '16px'
-                }}>
-                  <div style={{ fontSize: '14px', color: '#059669', marginBottom: '12px', fontWeight: '600' }}>
-                    {t(lang, 'inviteCodeGenerated')}
-                  </div>
-                  <div style={{
-                    background: 'white',
-                    padding: '12px',
-                    borderRadius: '8px',
-                    fontSize: '20px',
-                    fontWeight: '700',
-                    textAlign: 'center',
-                    color: '#667eea',
-                    fontFamily: 'monospace',
-                    letterSpacing: '2px'
-                  }}>
-                    {inviteCode}
-                  </div>
-                  <button
-                    onClick={() => {
-                      navigator.clipboard.writeText(inviteCode)
-                      alertDialog({ title: t(lang, 'codeCopied') })
-                    }}
-                    style={{
-                      width: '100%',
-                      marginTop: '12px',
-                      padding: '10px',
-                      background: '#667eea',
-                      color: 'white',
-                      border: 'none',
-                      borderRadius: '8px',
-                      fontSize: '14px',
-                      fontWeight: '600',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    {t(lang, 'copyCode')}
-                  </button>
-                </div>
-
-                <p style={{ fontSize: '14px', color: '#666', marginBottom: '20px' }}>
-                  {t(lang, 'shareCode')}
-                </p>
-
-                <button
-                  onClick={() => {
-                    setShowInviteModal(false)
-                    setInviteCode('')
-                    setInviteEmail('')
-                  }}
-                  style={{
-                    width: '100%',
-                    padding: '14px',
-                    background: '#F3F4F6',
-                    color: '#374151',
-                    border: 'none',
-                    borderRadius: '8px',
-                    fontSize: '16px',
-                    fontWeight: '600',
-                    cursor: 'pointer'
-                  }}
-                >
-                  {t(lang, 'close')}
-                </button>
-              </>
-            )}
-          </div>
-        </div>
+        <InviteModal
+          lang={lang}
+          inviteCode={inviteCode}
+          inviteEmail={inviteEmail}
+          setInviteEmail={setInviteEmail}
+          generateInvite={generateInvite}
+          inviteLoading={inviteLoading}
+          setShowInviteModal={setShowInviteModal}
+          alertDialog={alertDialog}
+          setInviteCode={setInviteCode}
+        />
       )}
 
       {/* Reset Password Modal */}
       {resetTarget && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(0,0,0,0.5)', display: 'flex',
-          alignItems: 'center', justifyContent: 'center', zIndex: 1000
-        }}>
-          <div style={{
-            background: 'white', borderRadius: '16px',
-            padding: 'clamp(16px, 4vw, 32px)', maxWidth: '440px',
-            width: '90%', margin: '16px'
-          }}>
-            <div style={{ fontSize: '48px', textAlign: 'center', marginBottom: '8px' }}>🔑</div>
-            <h2 style={{ margin: '0 0 4px', fontSize: 'clamp(18px, 4.5vw, 22px)', fontWeight: '700', textAlign: 'center' }}>
-              {t(lang, 'resetPassword')}
-            </h2>
-            <p style={{ color: '#6B7280', fontSize: '14px', textAlign: 'center', margin: '0 0 24px' }}>
-              {resetTarget.name || resetTarget.email}
-            </p>
-
-            <div>
-              <label style={{ display: 'block', marginBottom: '8px', fontSize: '14px', fontWeight: '600' }}>
-                {t(lang, 'newPassword')}
-              </label>
-              <input
-                type="text"
-                value={resetPassword}
-                onChange={e => setResetPassword(e.target.value)}
-                placeholder={t(lang, 'newPasswordPlaceholder') as string}
-                style={{
-                  width: '100%', padding: '12px', border: '2px solid #E5E7EB',
-                  borderRadius: '8px', fontSize: '16px', boxSizing: 'border-box'
-                }}
-              />
-              <p style={{ fontSize: '12px', color: '#9CA3AF', margin: '6px 0 0' }}>
-                {t(lang, 'adminResetNote')}
-              </p>
-            </div>
-
-            <div style={{ display: 'flex', gap: '12px', marginTop: '20px' }}>
-              <button
-                onClick={resetUserPassword}
-                disabled={resetLoading || resetPassword.length < 6}
-                style={{
-                  flex: 1, padding: '14px',
-                  background: resetLoading || resetPassword.length < 6 ? '#9CA3AF' : '#667eea',
-                  color: 'white', border: 'none', borderRadius: '8px',
-                  fontSize: '15px', fontWeight: '700',
-                  cursor: resetLoading || resetPassword.length < 6 ? 'not-allowed' : 'pointer'
-                }}
-              >
-                {resetLoading ? '...' : t(lang, 'resetPassword')}
-              </button>
-              <button
-                onClick={() => { setResetTarget(null); setResetPassword('') }}
-                style={{
-                  flex: 1, padding: '14px', background: '#F3F4F6',
-                  color: '#374151', border: 'none', borderRadius: '8px',
-                  fontSize: '15px', fontWeight: '700', cursor: 'pointer'
-                }}
-              >
-                {t(lang, 'cancel')}
-              </button>
-            </div>
-          </div>
-        </div>
+        <ResetPasswordModal
+          lang={lang}
+          resetTarget={resetTarget}
+          resetPassword={resetPassword}
+          setResetPassword={setResetPassword}
+          resetUserPassword={resetUserPassword}
+          resetLoading={resetLoading}
+          setResetTarget={setResetTarget}
+        />
       )}
     </div>
   )
-}
-
-function getGradientColors(name: string): string {
-  const gradients = [
-    '#667eea, #764ba2',
-    '#f093fb, #f5576c',
-    '#4facfe, #00f2fe',
-    '#43e97b, #38f9d7',
-    '#fa709a, #fee140',
-    '#30cfd0, #330867',
-    '#a8edea, #fed6e3',
-    '#ff9a9e, #fecfef'
-  ]
-  const index = name.charCodeAt(0) % gradients.length
-  return gradients[index]
 }

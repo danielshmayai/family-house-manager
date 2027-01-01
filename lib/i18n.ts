@@ -239,6 +239,7 @@ const t_map = {
     editActivity: '✏️ Edit Activity',
     newActivityModal: '➕ New Activity',
     pointsLabel2: '⭐ Points',
+    pointsUnit: 'points',
     frequencyLabel: 'Frequency',
     freqDaily: 'Daily',
     freqWeekly: 'Weekly',
@@ -595,6 +596,7 @@ const t_map = {
     editActivity: '✏️ ערוך פעילות',
     newActivityModal: '➕ פעילות חדשה',
     pointsLabel2: '⭐ נקודות',
+    pointsUnit: 'נקודות',
     frequencyLabel: 'תדירות',
     freqDaily: 'יומי',
     freqWeekly: 'שבועי',
@@ -719,4 +721,14 @@ export type TKey = keyof typeof t_map.en
 export function t<K extends TKey>(lang: Lang, key: K): typeof t_map.en[K] {
   const map = lang === 'he' ? t_map.he : t_map.en
   return (map as any)[key] ?? (t_map.en as any)[key]
+}
+
+const FREQUENCY_KEYS: Record<string, TKey> = {
+  DAILY: 'freqDaily', WEEKLY: 'freqWeekly', MONTHLY: 'freqMonthly', ANYTIME: 'freqAnytime',
+}
+
+/** The translated name of an activity's frequency. */
+export function frequencyLabel(lang: Lang, frequency: string): string {
+  const key = FREQUENCY_KEYS[frequency]
+  return key ? String(t(lang, key)) : frequency
 }
