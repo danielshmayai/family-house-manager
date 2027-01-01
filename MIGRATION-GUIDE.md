@@ -186,7 +186,6 @@ npx ts-node prisma/seed-modular.ts
 **Solution**: 
 - The Task table still exists for backward compatibility
 - Old tasks are not automatically converted - use the migration script above
-- Check `/api/tasks` endpoint still works
 
 ## 🎓 Learning the New System
 

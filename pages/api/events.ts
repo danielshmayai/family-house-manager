@@ -1,11 +1,11 @@
 import { NextApiRequest, NextApiResponse } from 'next'
 import prisma from '../../lib/prisma'
-import { getSessionUser, verifyHouseholdAccess } from '../../lib/apiAuth'
+import { isManager } from '../../lib/apiAuth'
+import { HouseholdUser, withHousehold } from '../../lib/withAuth'
 import { rateLimit } from '../../lib/rateLimit'
-import { withLogging } from '../../lib/withLogging'
 import { notifyOnBehalf } from '../../lib/notify'
 
-async function handler(req: NextApiRequest, res: NextApiResponse){
+async function handler(req: NextApiRequest, res: NextApiResponse, sessionUser: HouseholdUser){
   try{
     if (req.method === 'POST'){
       if (rateLimit(req, res, { max: 30, windowMs: 60_000, keyPrefix: 'events-post' })) return
@@ -14,47 +14,29 @@ async function handler(req: NextApiRequest, res: NextApiResponse){
         return res.status(400).json({ error: 'eventType and recordedById are required' })
       }
 
-      // Auth check: verify session user matches recordedById or is a manager
-      const sessionUser = await getSessionUser(req, res)
-      if (sessionUser && sessionUser.id !== payload.recordedById) {
-        const role = sessionUser.role
-        if (role !== 'ADMIN' && role !== 'MANAGER') {
-          return res.status(403).json({ error: 'You can only record events for yourself' })
-        }
+      if (sessionUser.id !== payload.recordedById && !isManager(sessionUser.role)) {
+        return res.status(403).json({ error: 'You can only record events for yourself' })
       }
 
-      // Validate recordedBy user
-      const user = await prisma.user.findUnique({ where: { id: payload.recordedById } })
-      if (!user) return res.status(400).json({ error: 'Invalid recordedById' })
+      // The recorded user must be in the caller's household; anyone else looks nonexistent
+      const user = await prisma.user.findUnique({ where: { id: String(payload.recordedById) } })
+      if (!user || user.householdId !== sessionUser.householdId) return res.status(400).json({ error: 'Invalid recordedById' })
 
       const data: any = {
         eventType: payload.eventType,
-        recordedById: payload.recordedById,
+        recordedById: user.id,
+        householdId: sessionUser.householdId,
         occurredAt: payload.occurredAt ? new Date(payload.occurredAt) : new Date()
-      }
-
-      // Resolve householdId
-      if (payload.householdId) {
-        const hh = await prisma.household.findUnique({ where: { id: payload.householdId } })
-        if (!hh) return res.status(400).json({ error: 'Invalid householdId' })
-        data.householdId = payload.householdId
-      } else {
-        if (!user.householdId) return res.status(400).json({ error: 'No householdId provided and user has no household' })
-        data.householdId = user.householdId
-      }
-
-      // Permission check: user must belong to this household
-      if (sessionUser) {
-        const hasAccess = await verifyHouseholdAccess(sessionUser.id, data.householdId)
-        if (!hasAccess) {
-          return res.status(403).json({ error: 'You do not have access to this household' })
-        }
       }
 
       // Handle activityId — validate, deduplicate DAILY, resolve points
       if (payload.activityId) {
-        const activity = await prisma.activity.findUnique({ where: { id: payload.activityId } })
-        if (!activity) return res.status(400).json({ error: 'Invalid activityId' })
+        const activity = await prisma.activity.findUnique({
+          where: { id: String(payload.activityId) },
+          include: { category: { select: { householdId: true } } },
+        })
+        const owner = activity?.category?.householdId
+        if (!activity || (owner && owner !== sessionUser.householdId)) return res.status(400).json({ error: 'Invalid activityId' })
 
         // Deduplication: prevent completing a DAILY activity more than once per user per day
         // Use client-provided day boundaries if available, otherwise use server time
@@ -138,7 +120,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse){
             activity: { select: { id: true, name: true, icon: true, defaultPoints: true } }
           }
         })
-        if (sessionUser && sessionUser.id !== user.id) {
+        if (sessionUser.id !== user.id) {
           await notifyOnBehalf({
             actor: sessionUser,
             target: user,
@@ -156,19 +138,9 @@ async function handler(req: NextApiRequest, res: NextApiResponse){
     }
 
     if (req.method === 'GET'){
-      const { householdId, userId } = req.query
+      const { userId } = req.query
 
-      // Permission check for GET
-      const sessionUser = await getSessionUser(req, res)
-      if (sessionUser && householdId) {
-        const hasAccess = await verifyHouseholdAccess(sessionUser.id, String(householdId))
-        if (!hasAccess) {
-          return res.status(403).json({ error: 'You do not have access to this household' })
-        }
-      }
-
-      const where: any = {}
-      if (householdId) where.householdId = String(householdId)
+      const where: any = { householdId: sessionUser.householdId }
       if (userId) where.recordedById = String(userId)
       const events = await prisma.event.findMany({
         where,
@@ -190,10 +162,6 @@ async function handler(req: NextApiRequest, res: NextApiResponse){
 
       const eventId = String(id)
 
-      // Auth check: require session
-      const sessionUser = await getSessionUser(req, res)
-      if (!sessionUser) return res.status(401).json({ error: 'Unauthorized' })
-
       const event = await prisma.event.findUnique({
         where: { id: eventId },
         include: {
@@ -207,16 +175,13 @@ async function handler(req: NextApiRequest, res: NextApiResponse){
       }
 
       // Verify session user belongs to the same household as the event
-      if (event.householdId) {
-        const hasAccess = await verifyHouseholdAccess(sessionUser.id, event.householdId)
-        if (!hasAccess) {
-          return res.status(403).json({ error: 'You do not have access to this household' })
-        }
+      if (event.householdId !== sessionUser.householdId) {
+        return res.status(403).json({ error: 'You do not have access to this household' })
       }
 
       // Permission check: only the user who recorded or a manager/admin can delete
       if (sessionUser.id !== event.recordedById) {
-        if (sessionUser.role !== 'ADMIN' && sessionUser.role !== 'MANAGER') {
+        if (!isManager(sessionUser.role)) {
           return res.status(403).json({ error: 'You can only undo your own events' })
         }
       }
@@ -249,4 +214,4 @@ async function handler(req: NextApiRequest, res: NextApiResponse){
   }
 }
 
-export default withLogging(handler)
+export default withHousehold(handler)

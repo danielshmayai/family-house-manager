@@ -1,13 +1,19 @@
 import { NextApiRequest, NextApiResponse } from 'next'
 import prisma from '@/lib/prisma'
-import { getSessionUser } from '@/lib/apiAuth'
+import { HouseholdUser, requireManager, withHousehold } from '@/lib/withAuth'
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  const sessionUser = await getSessionUser(req, res)
-  if (!sessionUser) return res.status(401).json({ error: 'Unauthorized' })
-  if (!sessionUser.householdId) return res.status(400).json({ error: 'No household' })
+/** True when the activity's category belongs to the household; otherwise responds 404. */
+async function ownsActivity(id: string, householdId: string, res: NextApiResponse): Promise<boolean> {
+  const activity = await prisma.activity.findFirst({ where: { id, category: { householdId } }, select: { id: true } })
+  if (activity) return true
+  res.status(404).json({ error: 'Activity not found' })
+  return false
+}
 
-  const householdId = sessionUser.householdId
+async function handler(req: NextApiRequest, res: NextApiResponse, user: HouseholdUser) {
+  const { householdId } = user
+
+  if (req.method !== 'GET' && !requireManager(user, res)) return
 
   if (req.method === 'GET') {
     try {
@@ -40,7 +46,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(200).json(activities)
     } catch (error: any) {
       console.error('GET /api/activities error:', error)
-      return res.status(500).json({ error: error.message })
+      return res.status(500).json({ error: 'server error' })
     }
   }
 
@@ -58,8 +64,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         isActive,
         requiresNote,
         requiresPhoto,
-        config,
-        createdById
+        config
       } = req.body
 
       if (!name || !categoryId) {
@@ -71,10 +76,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(400).json({ error: 'defaultPoints must be between 1 and 1000' })
       }
 
+      const category = await prisma.category.findFirst({
+        where: { id: String(categoryId), householdId },
+        select: { id: true }
+      })
+      if (!category) return res.status(404).json({ error: 'Category not found' })
+
       const activity = await prisma.activity.create({
         data: {
           key: key || `activity_${Date.now()}`,
-          categoryId,
+          categoryId: category.id,
           name,
           description,
           icon,
@@ -85,7 +96,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           requiresNote: requiresNote || false,
           requiresPhoto: requiresPhoto || false,
           config: config ? JSON.stringify(config) : null,
-          createdById: createdById || sessionUser.id
+          createdById: user.id
         },
         include: { category: true }
       })
@@ -93,7 +104,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(201).json(activity)
     } catch (error: any) {
       console.error('POST /api/activities error:', error)
-      return res.status(500).json({ error: error.message })
+      return res.status(500).json({ error: 'server error' })
     }
   }
 
@@ -121,6 +132,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(400).json({ error: 'defaultPoints must be between 1 and 1000' })
       }
 
+      if (!(await ownsActivity(String(id), householdId, res))) return
+
       const updateData: any = {}
       if (name !== undefined) updateData.name = name
       if (description !== undefined) updateData.description = description
@@ -134,7 +147,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (config !== undefined) updateData.config = JSON.stringify(config)
 
       const activity = await prisma.activity.update({
-        where: { id },
+        where: { id: String(id) },
         data: updateData,
         include: { category: true }
       })
@@ -142,7 +155,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(200).json(activity)
     } catch (error: any) {
       console.error('PUT /api/activities error:', error)
-      return res.status(500).json({ error: error.message })
+      return res.status(500).json({ error: 'server error' })
     }
   }
 
@@ -155,6 +168,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
 
       const activityId = String(id)
+      if (!(await ownsActivity(activityId, householdId, res))) return
 
       // First, delete all events referencing this activity (cascade effect on scoring)
       const deletedEvents = await prisma.event.deleteMany({
@@ -172,9 +186,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       })
     } catch (error: any) {
       console.error('DELETE /api/activities error:', error)
-      return res.status(500).json({ error: error.message })
+      return res.status(500).json({ error: 'server error' })
     }
   }
 
   return res.status(405).json({ error: 'Method not allowed' })
 }
+
+export default withHousehold(handler)

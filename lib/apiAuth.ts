@@ -1,6 +1,6 @@
 import { NextApiRequest, NextApiResponse } from 'next'
 import { getServerSession } from 'next-auth'
-import { authOptions } from '../pages/api/auth/[...nextauth]'
+import { authOptions } from './auth'
 import prisma from './prisma'
 
 export type SessionUser = {
@@ -12,13 +12,21 @@ export type SessionUser = {
 }
 
 /**
- * Get the authenticated user from the session.
- * Returns null if not authenticated.
+ * Get the authenticated user, or null.
+ * The JWT only proves identity: role, household and approval are read from the
+ * database, so a demoted, removed or unapproved user loses access immediately.
  */
 export async function getSessionUser(req: NextApiRequest, res: NextApiResponse): Promise<SessionUser | null> {
   const session = await getServerSession(req, res, authOptions)
-  if (!session?.user) return null
-  return (session.user as any) as SessionUser
+  const id = (session?.user as any)?.id
+  if (typeof id !== 'string') return null
+
+  const user = await prisma.user.findUnique({
+    where: { id },
+    select: { id: true, name: true, email: true, role: true, householdId: true, approvalStatus: true },
+  })
+  if (!user || user.approvalStatus === 'PENDING') return null
+  return { id: user.id, name: user.name, email: user.email, role: user.role, householdId: user.householdId }
 }
 
 /**

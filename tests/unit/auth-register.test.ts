@@ -5,7 +5,7 @@ import { createPrismaMock } from '../helpers/prisma-mock'
 let prismaMock: ReturnType<typeof createPrismaMock>
 
 vi.mock('@/lib/prisma', () => ({ default: {} }))
-vi.mock('bcryptjs', () => ({ default: { hash: vi.fn().mockResolvedValue('hashed'), compare: vi.fn() } }))
+vi.mock('bcryptjs', () => ({ default: { hash: vi.fn().mockResolvedValue('hashed'), compare: vi.fn(async (password: string) => password === 'pass123') } }))
 vi.mock('@/lib/rateLimit', () => ({ rateLimit: vi.fn().mockReturnValue(false) }))
 vi.mock('@/lib/email', () => ({ sendApprovalRequestEmail: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('@/lib/defaultActivities', () => ({ seedHouseholdDefaults: vi.fn().mockResolvedValue(undefined) }))
@@ -64,7 +64,7 @@ describe('POST /api/auth/register', () => {
   })
 
   it('rejects duplicate email when user is already pending approval', async () => {
-    prismaMock.user.findUnique.mockResolvedValue({ id: 'existing', email: 'a@b.com', householdId: null, approvalStatus: 'PENDING' } as any)
+    prismaMock.user.findUnique.mockResolvedValue({ id: 'existing', email: 'a@b.com', householdId: null, approvalStatus: 'PENDING', passwordHash: 'hashed' } as any)
     const { status, data } = await callHandler({ email: 'a@b.com', password: 'pass123', name: 'Alice' })
     expect(status).toBe(400)
     expect(data.error).toMatch(/pending approval/i)

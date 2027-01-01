@@ -1,22 +1,26 @@
 import { NextApiRequest, NextApiResponse } from 'next'
 import prisma from '../../lib/prisma'
+import { HouseholdUser, withHousehold } from '../../lib/withAuth'
 import { computePointsFromEvents, computeStreakForUser } from '../../lib/rulesEngine'
 import { subDays } from 'date-fns'
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse){
+async function handler(req: NextApiRequest, res: NextApiResponse, { householdId }: HouseholdUser){
+  if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' })
   try{
-    const { householdId, range = 'weekly' } = req.query
-    if (!householdId) return res.status(400).json({ error: 'householdId required' })
+    const { range = 'weekly' } = req.query
 
     let since: Date | undefined
     if (range === 'daily') since = subDays(new Date(), 1)
     if (range === 'weekly') since = subDays(new Date(), 7)
     if (range === 'monthly') since = subDays(new Date(), 30)
 
-    const members = await prisma.user.findMany({ where: { householdId: String(householdId) } })
+    const members = await prisma.user.findMany({
+      where: { householdId },
+      select: { id: true, name: true, email: true },
+    })
 
     // Single query for all events in the household (fixes N+1)
-    const eventsWhere: any = { householdId: String(householdId) }
+    const eventsWhere: any = { householdId }
     if (since) eventsWhere.occurredAt = { gte: since }
     const allEvents = await prisma.event.findMany({ where: eventsWhere })
 
@@ -32,7 +36,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const results = await Promise.all(members.map(async (m: any) => {
       const userEvents = eventsByUser.get(m.id) || []
       const pts = computePointsFromEvents(m.id, userEvents)
-      const streak = await computeStreakForUser(m.id, String(householdId))
+      const streak = await computeStreakForUser(m.id, householdId)
       return {
         user: { id: m.id, name: m.name, email: m.email },
         points: pts.points,
@@ -50,3 +54,5 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     res.status(500).json({ error: 'server error' })
   }
 }
+
+export default withHousehold(handler)

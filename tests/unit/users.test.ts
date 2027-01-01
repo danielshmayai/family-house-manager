@@ -5,12 +5,20 @@ import { createPrismaMock } from '../helpers/prisma-mock'
 let prismaMock: ReturnType<typeof createPrismaMock>
 
 vi.mock('@/lib/prisma', () => ({ default: {} }))
+vi.mock('@/lib/apiAuth', () => ({
+  getSessionUser: vi.fn(),
+  isManager: (role: string) => role === 'ADMIN' || role === 'MANAGER',
+}))
+
+import { getSessionUser } from '@/lib/apiAuth'
+const sessionUser = { id: 'u1', name: 'Alice', email: 'a@b.com', role: 'ADMIN', householdId: 'hh1' }
 
 beforeEach(async () => {
   prismaMock = createPrismaMock()
   const prismaModule = await import('@/lib/prisma')
   Object.assign(prismaModule.default, prismaMock)
   vi.clearAllMocks()
+  vi.mocked(getSessionUser).mockResolvedValue(sessionUser)
 })
 
 async function callHandler(method: string, opts: { query?: any; body?: any } = {}) {
@@ -50,6 +58,7 @@ describe('PUT /api/users', () => {
   })
 
   it('updates user fields', async () => {
+    prismaMock.user.findFirst.mockResolvedValue({ id: 'u1', role: 'ADMIN' })
     prismaMock.user.update.mockResolvedValue({ id: 'u1', name: 'Alice Updated', role: 'ADMIN', householdId: 'hh1' })
     const { status, data } = await callHandler('PUT', { body: { id: 'u1', name: 'Alice Updated' } })
     expect(status).toBe(200)

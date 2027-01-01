@@ -7,23 +7,18 @@ let prismaMock: ReturnType<typeof createPrismaMock>
 vi.mock('@/lib/prisma', () => ({ default: {} }))
 vi.mock('@/lib/apiAuth', () => ({
   getSessionUser: vi.fn(),
-  verifyHouseholdAccess: vi.fn(),
   isManager: (role: string) => role === 'ADMIN' || role === 'MANAGER',
 }))
 
-import { getSessionUser, verifyHouseholdAccess } from '@/lib/apiAuth'
+import { getSessionUser } from '@/lib/apiAuth'
 const mockGetSessionUser = getSessionUser as ReturnType<typeof vi.fn>
-const mockVerifyHouseholdAccess = verifyHouseholdAccess as ReturnType<typeof vi.fn>
 
 beforeEach(async () => {
   prismaMock = createPrismaMock()
   const prismaModule = await import('@/lib/prisma')
   Object.assign(prismaModule.default, prismaMock)
   vi.clearAllMocks()
-  // Default: no session (unauthenticated)
-  mockGetSessionUser.mockResolvedValue(null)
-  // Default: household access granted
-  mockVerifyHouseholdAccess.mockResolvedValue(true)
+  mockGetSessionUser.mockResolvedValue(mockUser)
 })
 
 async function callHandler(method: string, opts: { query?: any; body?: any } = {}) {
@@ -46,16 +41,16 @@ describe('POST /api/events', () => {
 
   it('rejects invalid recordedById', async () => {
     prismaMock.user.findUnique.mockResolvedValue(null)
-    const { status, data } = await callHandler('POST', { body: { eventType: 'TASK_COMPLETED', recordedById: 'bad-id' } })
+    const { status, data } = await callHandler('POST', { body: { eventType: 'TASK_COMPLETED', recordedById: 'u1' } })
     expect(status).toBe(400)
     expect(data.error).toMatch(/invalid recordedById/i)
   })
 
-  it('rejects when user has no household and none is provided', async () => {
-    prismaMock.user.findUnique.mockResolvedValue({ ...mockUser, householdId: null })
+  it('rejects when user has no household', async () => {
+    mockGetSessionUser.mockResolvedValue({ ...mockUser, householdId: null })
     const { status, data } = await callHandler('POST', { body: { eventType: 'TASK_COMPLETED', recordedById: 'u1' } })
     expect(status).toBe(400)
-    expect(data.error).toMatch(/no householdId/i)
+    expect(data.error).toMatch(/no household/i)
   })
 
   it('creates event using user householdId when payload has none', async () => {
@@ -67,13 +62,10 @@ describe('POST /api/events', () => {
     expect(data.id).toBe('ev1')
   })
 
-  it('rejects invalid householdId in payload', async () => {
-    prismaMock.user.findUnique.mockResolvedValue(mockUser)
-    prismaMock.household.findUnique.mockResolvedValue(null)
-
+  it('rejects another householdId in payload', async () => {
     const { status, data } = await callHandler('POST', { body: { eventType: 'TASK_COMPLETED', recordedById: 'u1', householdId: 'bad-hh' } })
-    expect(status).toBe(400)
-    expect(data.error).toMatch(/invalid householdId/i)
+    expect(status).toBe(403)
+    expect(data.error).toMatch(/do not have access/i)
   })
 
   it('rejects invalid activityId', async () => {
@@ -191,7 +183,6 @@ describe('DELETE /api/events', () => {
 
   it('returns 403 when user tries to delete event from different household', async () => {
     mockGetSessionUser.mockResolvedValue(mockUser)
-    mockVerifyHouseholdAccess.mockResolvedValue(false)
     const mockEvent = { id: 'ev3', eventType: 'TASK_COMPLETED', points: 10, householdId: 'hh2', recordedById: 'u1', activity: null, recordedBy: { id: 'u1', name: 'Alice' } }
     prismaMock.event.findUnique.mockResolvedValue(mockEvent)
 

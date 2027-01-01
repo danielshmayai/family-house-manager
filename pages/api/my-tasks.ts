@@ -59,6 +59,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     })
     if (!targetUser) return res.status(400).json({ error: 'Target user not found in household' })
 
+    if (activityId) {
+      const activity = await prisma.activity.findFirst({
+        where: {
+          id: String(activityId),
+          category: { OR: [{ householdId: sessionUser.householdId }, { householdId: null }] }
+        },
+        select: { id: true }
+      })
+      if (!activity) return res.status(400).json({ error: 'Invalid activityId' })
+    }
+
     const task = await prisma.userTask.create({
       data: {
         title: title.trim(),

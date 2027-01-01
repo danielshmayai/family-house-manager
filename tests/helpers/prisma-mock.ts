@@ -31,6 +31,7 @@ export function createPrismaMock() {
     },
     activity: {
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
       findMany: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),

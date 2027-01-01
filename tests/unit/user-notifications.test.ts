@@ -109,7 +109,7 @@ describe('events API sends notifications for actions on behalf of others', () =>
   it('manager recording points for a kid notifies both', async () => {
     mockGetSessionUser.mockResolvedValue(MANAGER)
     prismaMock.user.findUnique.mockResolvedValue(KID)
-    prismaMock.event.create.mockResolvedValue({ id: 'ev1', eventType: 'ACTIVITY_COMPLETED', points: 15, activity: { name: 'Laundry' } })
+    prismaMock.event.create.mockResolvedValue({ id: 'ev1', householdId: 'hh1', eventType: 'ACTIVITY_COMPLETED', points: 15, activity: { name: 'Laundry' } })
     const { status } = await call('@/pages/api/events', 'POST', { body: { eventType: 'ACTIVITY_COMPLETED', recordedById: 'u1', points: 15 } })
     expect(status).toBe(200)
     expect(createdFor('u1')[0].message).toBe('Dana recorded "Laundry" for you: +15 points.')
@@ -127,7 +127,7 @@ describe('events API sends notifications for actions on behalf of others', () =>
   it('manager cancelling a kid event notifies about removed points', async () => {
     mockGetSessionUser.mockResolvedValue(MANAGER)
     prismaMock.event.findUnique.mockResolvedValue({
-      id: 'ev1', eventType: 'ACTIVITY_COMPLETED', points: 15, recordedById: 'u1',
+      id: 'ev1', householdId: 'hh1', eventType: 'ACTIVITY_COMPLETED', points: 15, recordedById: 'u1',
       activity: { name: 'Laundry' }, recordedBy: { id: 'u1', name: 'Noa' },
     })
     prismaMock.event.delete.mockResolvedValue({})

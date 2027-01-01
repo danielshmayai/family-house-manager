@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
 import bcrypt from 'bcryptjs'
+import { clientIp, hitRateLimit } from '@/lib/rateLimit'
+
+const HOUR_MS = 60 * 60_000
 
 export async function POST(req: NextRequest) {
   try {
-    const { email, code, newPassword } = await req.json()
+    const { email: rawEmail, code, newPassword } = await req.json()
 
-    if (!email || !code || !newPassword) {
+    // Strings only: an object here would reach Prisma as a filter and match any code
+    if (![rawEmail, code, newPassword].every(v => typeof v === 'string' && v)) {
       return NextResponse.json({ error: 'Email, code and new password are required' }, { status: 400 })
     }
 
@@ -14,9 +18,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Password must be at least 6 characters' }, { status: 400 })
     }
 
+    // Per-email cap makes guessing a 6-digit code infeasible, whatever IPs are used
+    const email = rawEmail.toLowerCase().trim()
+    if (
+      hitRateLimit(`reset-ip:${clientIp(req.headers)}`, { max: 30, windowMs: HOUR_MS }) ||
+      hitRateLimit(`reset:${email}`, { max: 10, windowMs: HOUR_MS })
+    ) {
+      return NextResponse.json({ error: 'Too many requests, please try again later' }, { status: 429 })
+    }
+
     const otp = await prisma.otpCode.findFirst({
       where: {
-        email: email.toLowerCase().trim(),
+        email,
         code,
         type: 'password-reset',
         used: false,
@@ -28,15 +41,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid or expired code' }, { status: 400 })
     }
 
-    // Mark code as used
-    await prisma.otpCode.update({ where: { id: otp.id }, data: { used: true } })
-
-    // Update password
     const passwordHash = await bcrypt.hash(newPassword, 12)
-    await prisma.user.update({
-      where: { email: email.toLowerCase().trim() },
-      data: { passwordHash },
-    })
+    await prisma.$transaction([
+      prisma.otpCode.update({ where: { id: otp.id }, data: { used: true } }),
+      prisma.user.update({ where: { email }, data: { passwordHash, setupToken: null } }),
+    ])
 
     return NextResponse.json({ success: true })
   } catch (err) {

@@ -1,20 +1,16 @@
 /**
- * GET /api/admin/test-email?secret=<NEXTAUTH_SECRET>
+ * GET /api/admin/test-email
  *
  * Diagnostic endpoint: sends a test approval email and returns a status report.
- * Protected by NEXTAUTH_SECRET so it cannot be called by anonymous users.
+ * Product admin only.
  */
 import { NextApiRequest, NextApiResponse } from 'next'
 import { sendApprovalRequestEmail } from '../../../lib/email'
+import { withProductAdmin } from '../../../lib/withAuth'
 import { PRODUCT_ADMIN_EMAIL } from '../../../lib/productAdmin'
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'GET') return res.status(405).end()
-
-  const { secret } = req.query
-  if (!secret || secret !== process.env.NEXTAUTH_SECRET) {
-    return res.status(403).json({ error: 'Forbidden' })
-  }
 
   const resendConfigured = !!process.env.RESEND_API_KEY
   const emailFrom = process.env.EMAIL_FROM || 'onboarding@resend.dev'
@@ -51,3 +47,5 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       : 'RESEND_API_KEY is not set. Emails are logged to server console only. Set RESEND_API_KEY in your Vercel environment variables.',
   })
 }
+
+export default withProductAdmin(handler)

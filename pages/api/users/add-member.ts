@@ -17,6 +17,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const { name, email, role = 'MEMBER' } = req.body
     if (!name || !email) return res.status(400).json({ error: 'Name and email are required' })
 
+    if (typeof name !== 'string' || typeof email !== 'string') return res.status(400).json({ error: 'Name and email are required' })
+    if (role === 'ADMIN' && sessionUser.role !== 'ADMIN') {
+      return res.status(403).json({ error: 'Only an admin can add an admin' })
+    }
+
     const exists = await prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } })
     if (exists) return res.status(400).json({ error: 'An account with this email already exists' })
 

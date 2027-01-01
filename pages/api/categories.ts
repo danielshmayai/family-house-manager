@@ -1,11 +1,21 @@
 import { NextApiRequest, NextApiResponse } from 'next'
 import prisma from '../../lib/prisma'
-import { withLogging } from '../../lib/withLogging'
+import { HouseholdUser, requireManager, withHousehold } from '../../lib/withAuth'
 
-async function handler(req: NextApiRequest, res: NextApiResponse){
+/** True when the category belongs to the caller's household; otherwise responds 404. */
+async function ownsCategory(id: string, user: HouseholdUser, res: NextApiResponse): Promise<boolean> {
+  const category = await prisma.category.findUnique({ where: { id }, select: { householdId: true } })
+  if (category?.householdId === user.householdId) return true
+  res.status(404).json({ error: 'Category not found' })
+  return false
+}
+
+async function handler(req: NextApiRequest, res: NextApiResponse, user: HouseholdUser){
   try{
+    if (req.method !== 'GET' && !requireManager(user, res)) return
+
     if (req.method === 'GET'){
-      const { id, householdId, includeInactive } = req.query
+      const { id, includeInactive } = req.query
       
       if (id) {
         const category = await prisma.category.findUnique({
@@ -17,11 +27,14 @@ async function handler(req: NextApiRequest, res: NextApiResponse){
             }
           }
         })
+        // Categories without a household are shared defaults
+        if (!category || (category.householdId && category.householdId !== user.householdId)) {
+          return res.status(404).json({ error: 'Category not found' })
+        }
         return res.json(category)
       }
 
-      const where: any = {}
-      if (householdId) where.householdId = String(householdId)
+      const where: any = { householdId: user.householdId }
       if (!includeInactive) where.isActive = true
 
       const cats = await prisma.category.findMany({ 
@@ -41,7 +54,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse){
     }
 
     if (req.method === 'POST'){
-      const { key, name, description, icon, color, position, isActive, householdId } = req.body
+      const { key, name, description, icon, color, position, isActive } = req.body
       if (!name) return res.status(400).json({ error: 'name is required' })
       
       const c = await prisma.category.create({ 
@@ -53,7 +66,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse){
           color,
           position: position || 0,
           isActive: isActive !== undefined ? isActive : true,
-          householdId
+          householdId: user.householdId
         }
       })
       return res.json(c)
@@ -64,6 +77,8 @@ async function handler(req: NextApiRequest, res: NextApiResponse){
       const id = payload.id || req.query.id
       if (!id) return res.status(400).json({ error: 'missing id' })
       
+      if (!(await ownsCategory(String(id), user, res))) return
+
       const updateData: any = {}
       if (payload.name !== undefined) updateData.name = payload.name
       if (payload.description !== undefined) updateData.description = payload.description
@@ -85,6 +100,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse){
       if (!id) return res.status(400).json({ error: 'missing id' })
 
       const categoryId = String(id)
+      if (!(await ownsCategory(categoryId, user, res))) return
 
       // Find all activities in this category
       const activities = await prisma.activity.findMany({
@@ -122,8 +138,8 @@ async function handler(req: NextApiRequest, res: NextApiResponse){
     res.status(405).end()
   }catch(e: any){
     console.error('[categories] error:', e?.stack || e)
-    res.status(500).json({ error: e.message || 'server error' })
+    res.status(500).json({ error: 'server error' })
   }
 }
 
-export default withLogging(handler)
+export default withHousehold(handler)

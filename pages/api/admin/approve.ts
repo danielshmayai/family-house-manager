@@ -1,7 +1,7 @@
 /**
  * GET /api/admin/approve?token=<approvalToken>&family=<familyName>&lang=<lang>
  *
- * Called when the product admin clicks the approval link from their email.
+ * GET shows a confirmation page; POST (its button) approves:
  * 1. Finds the pending user by approvalToken
  * 2. Creates their household and seeds defaults
  * 3. Marks user as APPROVED
@@ -13,6 +13,8 @@
 import { NextApiRequest, NextApiResponse } from 'next'
 import { v4 as uuidv4 } from 'uuid'
 import prisma from '../../../lib/prisma'
+import { escapeHtml } from '../../../lib/escapeHtml'
+import { withLogging } from '../../../lib/withLogging'
 import { seedHouseholdDefaults } from '../../../lib/defaultActivities'
 import {
   sendRegistrationApprovedEmail,
@@ -38,8 +40,8 @@ function html(title: string, body: string, color = '#43e97b') {
 </html>`
 }
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  if (req.method !== 'GET') return res.status(405).end()
+async function handler(req: NextApiRequest, res: NextApiResponse) {
+  if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).end()
 
   const { token, family, lang } = req.query
 
@@ -66,6 +68,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       : `${user.name || user.email}'s Family`
 
   const resolvedLang = (lang === 'en' || lang === 'he') ? lang : (user.language || 'he')
+
+  // Opening the link only shows a confirmation: mail scanners and previews follow links
+  if (req.method === 'GET') {
+    res.send(html('אישור רישום', `<h1 style="margin:0 0 8px;color:#1f2937;">לאשר את הרישום?</h1>
+       <p style="color:#6b7280;margin:0 0 20px;">${escapeHtml(user.name || user.email)} (${escapeHtml(user.email)})<br>משפחה: <strong>${escapeHtml(resolvedFamilyName)}</strong></p>
+       <form method="POST"><button type="submit" style="padding:14px 28px;border:0;border-radius:14px;background:#16a34a;color:white;font-size:16px;font-weight:700;">אישור הרישום</button></form>`))
+    return
+  }
 
   try {
     // Create household
@@ -120,7 +130,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       'אושר בהצלחה',
       `<div style="font-size:56px;margin-bottom:16px;">✅</div>
        <h1 style="margin:0 0 8px;color:#1f2937;">אושר!</h1>
-       <p style="color:#6b7280;margin:0 0 8px;">${user.name || user.email} אושר.</p>
+       <p style="color:#6b7280;margin:0 0 8px;">${escapeHtml(user.name || user.email)} אושר.</p>
        <p style="color:#6b7280;font-size:13px;margin:0;">נשלח אימייל למשתמש עם קישור כניסה.<br>קישור ביטול נשלח אליך במייל נפרד.</p>`,
     ))
   } catch (e) {
@@ -128,3 +138,5 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     res.status(500).send(html('שגיאה', '<h1 style="color:#991b1b">שגיאת שרת</h1><p style="color:#6b7280">אנא נסה שוב.</p>', '#fee2e2'))
   }
 }
+
+export default withLogging(handler)

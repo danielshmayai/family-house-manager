@@ -7,8 +7,7 @@
  */
 import { NextApiRequest, NextApiResponse } from 'next'
 import { v4 as uuidv4 } from 'uuid'
-import { getServerSession } from 'next-auth'
-import { authOptions } from '../auth/[...nextauth]'
+import { withProductAdmin } from '../../../lib/withAuth'
 import prisma from '../../../lib/prisma'
 import { PRODUCT_ADMIN_EMAIL } from '../../../lib/productAdmin'
 import { seedHouseholdDefaults } from '../../../lib/defaultActivities'
@@ -18,16 +17,7 @@ import {
   APP_URL,
 } from '../../../lib/email'
 
-async function isProductAdmin(req: NextApiRequest, res: NextApiResponse): Promise<boolean> {
-  const session = await getServerSession(req, res, authOptions)
-  return !!(session?.user && (session.user as any).email === PRODUCT_ADMIN_EMAIL)
-}
-
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  if (!(await isProductAdmin(req, res))) {
-    return res.status(403).json({ error: 'Forbidden' })
-  }
-
+async function handler(req: NextApiRequest, res: NextApiResponse) {
   // ── GET ──────────────────────────────────────────────────────────────────
   if (req.method === 'GET') {
     const [pending, households] = await Promise.all([
@@ -170,3 +160,5 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   return res.status(405).end()
 }
+
+export default withProductAdmin(handler)
