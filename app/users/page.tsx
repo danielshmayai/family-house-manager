@@ -15,7 +15,7 @@ type User = {
   role: string
   householdId: string | null
   createdAt: string
-  setupToken?: string | null
+  setupPending?: boolean
 }
 
 export default function UsersPage(){
@@ -267,7 +267,7 @@ export default function UsersPage(){
         }}>
           {users.map(user => {
             const isCurrentUser = (session?.user as any)?.id === user.id
-            const isPending = !!(user as any).setupToken
+            const isPending = !!user.setupPending
 
             return (
               <div

@@ -15,14 +15,18 @@ async function handler(req: NextApiRequest, res: NextApiResponse){
 
     const { email, password, name, inviteCode, familyName, lang } = req.body
     const resolvedLang: string = (lang === 'en' || lang === 'he') ? lang : (req.cookies?.lang ?? 'he')
-    if (!email || !password) return res.status(400).json({ error: 'Email and password are required' })
-    if (!name || name.trim().length < 2) return res.status(400).json({ error: 'Please provide your name (at least 2 characters)' })
+    if (!email || !password || typeof email !== 'string' || typeof password !== 'string') return res.status(400).json({ error: 'Email and password are required' })
+    if (typeof name !== 'string' || name.trim().length < 2) return res.status(400).json({ error: 'Please provide your name (at least 2 characters)' })
 
     const hash = await bcrypt.hash(password, 10)
 
     // Check if email already exists
     const exists = await prisma.user.findUnique({ where: { email } })
     if (exists) {
+      // Re-applying reuses an existing account, so the caller must prove it is theirs
+      const ownsAccount = !!exists.passwordHash && await bcrypt.compare(password, exists.passwordHash)
+      if (!ownsAccount) return res.status(400).json({ error: 'An account with this email already exists' })
+
       // Allow re-applying if the user deleted their household and wants to create a new one
       if (!exists.householdId && exists.approvalStatus !== 'PENDING') {
         const approvalToken = uuidv4()
@@ -30,7 +34,6 @@ async function handler(req: NextApiRequest, res: NextApiResponse){
         await prisma.user.update({
           where: { id: exists.id },
           data: {
-            passwordHash: hash,
             role: 'ADMIN',
             approvalStatus: 'PENDING',
             approvalToken,

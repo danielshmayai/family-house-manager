@@ -5,6 +5,13 @@ import { createPrismaMock } from '../helpers/prisma-mock'
 let prismaMock: ReturnType<typeof createPrismaMock>
 
 vi.mock('@/lib/prisma', () => ({ default: {} }))
+vi.mock('@/lib/apiAuth', () => ({
+  getSessionUser: vi.fn(),
+  isManager: (role: string) => role === 'ADMIN' || role === 'MANAGER',
+}))
+
+import { getSessionUser } from '@/lib/apiAuth'
+const sessionUser = { id: 'u1', name: 'Alice', email: 'a@b.com', role: 'ADMIN', householdId: 'hh1' }
 vi.mock('@/lib/rulesEngine', () => ({
   computePointsFromEvents: vi.fn().mockReturnValue({ points: 50, activitiesCount: 3, breakdown: [] }),
   computeStreakForUser: vi.fn().mockResolvedValue(0),
@@ -15,6 +22,7 @@ beforeEach(async () => {
   const prismaModule = await import('@/lib/prisma')
   Object.assign(prismaModule.default, prismaMock)
   vi.clearAllMocks()
+  vi.mocked(getSessionUser).mockResolvedValue(sessionUser)
 })
 
 async function callHandler(query: any = {}) {
@@ -25,10 +33,11 @@ async function callHandler(query: any = {}) {
 }
 
 describe('GET /api/leaderboard', () => {
-  it('requires householdId', async () => {
+  it('requires a household', async () => {
+    vi.mocked(getSessionUser).mockResolvedValue({ ...sessionUser, householdId: null })
     const { status, data } = await callHandler({})
     expect(status).toBe(400)
-    expect(data.error).toMatch(/householdId required/i)
+    expect(data.error).toMatch(/no household/i)
   })
 
   it('returns results and familyTotal', async () => {
@@ -65,7 +74,7 @@ describe('GET /api/leaderboard', () => {
   it('returns empty results for household with no members', async () => {
     prismaMock.user.findMany.mockResolvedValue([])
     prismaMock.event.findMany.mockResolvedValue([])
-    const { status, data } = await callHandler({ householdId: 'hh-empty' })
+    const { status, data } = await callHandler({ householdId: 'hh1' })
     expect(status).toBe(200)
     expect(data.results).toHaveLength(0)
     expect(data.familyTotal).toBe(0)

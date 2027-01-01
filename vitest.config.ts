@@ -6,7 +6,8 @@ export default defineConfig({
     environment: 'node',
     globals: true,
     setupFiles: ['tests/vitest.setup.ts'],
-    include: ['tests/unit/**/*.test.ts'],
+    include: ['tests/unit/**/*.test.ts', 'tests/integration/**/*.test.ts'],
+    globalSetup: ['tests/integration/global-setup.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json-summary'],

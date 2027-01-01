@@ -5,12 +5,20 @@ import { createPrismaMock } from '../helpers/prisma-mock'
 let prismaMock: ReturnType<typeof createPrismaMock>
 
 vi.mock('@/lib/prisma', () => ({ default: {} }))
+vi.mock('@/lib/apiAuth', () => ({
+  getSessionUser: vi.fn(),
+  isManager: (role: string) => role === 'ADMIN' || role === 'MANAGER',
+}))
+
+import { getSessionUser } from '@/lib/apiAuth'
+const sessionUser = { id: 'u1', name: 'Alice', email: 'a@b.com', role: 'ADMIN', householdId: 'hh1' }
 
 beforeEach(async () => {
   prismaMock = createPrismaMock()
   const prismaModule = await import('@/lib/prisma')
   Object.assign(prismaModule.default, prismaMock)
   vi.clearAllMocks()
+  vi.mocked(getSessionUser).mockResolvedValue(sessionUser)
 })
 
 async function callHandler(method: string, opts: { query?: any; body?: any } = {}) {
@@ -71,6 +79,7 @@ describe('POST /api/categories', () => {
 
 describe('PUT /api/categories', () => {
   it('updates category by id from body', async () => {
+    prismaMock.category.findUnique.mockResolvedValue({ householdId: 'hh1' })
     prismaMock.category.update.mockResolvedValue({ ...mockCategory, name: 'Updated' })
     const { status, data } = await callHandler('PUT', { body: { id: 'cat1', name: 'Updated' } })
     expect(status).toBe(200)
@@ -86,6 +95,7 @@ describe('PUT /api/categories', () => {
 
 describe('DELETE /api/categories', () => {
   it('deletes category and cascades activities and events', async () => {
+    prismaMock.category.findUnique.mockResolvedValue({ householdId: 'hh1' })
     prismaMock.activity.findMany.mockResolvedValue([{ id: 'act1' }, { id: 'act2' }])
     prismaMock.event.deleteMany.mockResolvedValue({ count: 3 })
     prismaMock.activity.deleteMany.mockResolvedValue({ count: 2 })

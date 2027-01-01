@@ -1,12 +1,14 @@
 /**
  * GET /api/admin/revoke?token=<revokeToken>
  *
- * Called when the product admin clicks the revoke link.
+ * GET shows a confirmation page; POST (its button) performs the revocation.
  * Deletes the household and all its data, then disconnects all members.
  * Returns an HTML confirmation page.
  */
 import { NextApiRequest, NextApiResponse } from 'next'
 import prisma from '../../../lib/prisma'
+import { escapeHtml } from '../../../lib/escapeHtml'
+import { withLogging } from '../../../lib/withLogging'
 import { APP_URL } from '../../../lib/email'
 
 function html(title: string, body: string, color = '#ef4444') {
@@ -26,8 +28,8 @@ function html(title: string, body: string, color = '#ef4444') {
 </html>`
 }
 
-export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  if (req.method !== 'GET') return res.status(405).end()
+async function handler(req: NextApiRequest, res: NextApiResponse) {
+  if (req.method !== 'GET' && req.method !== 'POST') return res.status(405).end()
 
   const { token } = req.query
 
@@ -43,6 +45,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   if (!household) {
     res.status(404).send(html('לא נמצא', '<h1>קישור לא תקין</h1><p style="color:#6b7280">הקישור כבר שומש או שאינו קיים.</p>'))
+    return
+  }
+
+  // Opening the link only shows a confirmation: mail scanners and previews follow links
+  if (req.method === 'GET') {
+    res.send(html('מחיקת משפחה', `<h1 style="margin:0 0 8px;color:#1f2937;">למחוק את המשפחה?</h1>
+       <p style="color:#6b7280;margin:0 0 20px;">המשפחה <strong>${escapeHtml(household.name)}</strong> וכל הנתונים שלה (${household.members.length} חברים) יימחקו לצמיתות.</p>
+       <form method="POST"><button type="submit" style="padding:14px 28px;border:0;border-radius:14px;background:#dc2626;color:white;font-size:16px;font-weight:700;">מחיקה לצמיתות</button></form>`))
     return
   }
 
@@ -70,8 +80,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       'בוטל בהצלחה',
       `<div style="font-size:56px;margin-bottom:16px;">🗑️</div>
        <h1 style="margin:0 0 8px;color:#1f2937;">המשפחה נמחקה</h1>
-       <p style="color:#6b7280;margin:0 0 8px;">המשפחה <strong>${household.name}</strong> נמחקה.</p>
-       ${memberNames ? `<p style="color:#9ca3af;font-size:13px;margin:0;">חברים שהוסרו: ${memberNames}</p>` : ''}`,
+       <p style="color:#6b7280;margin:0 0 8px;">המשפחה <strong>${escapeHtml(household.name)}</strong> נמחקה.</p>
+       ${memberNames ? `<p style="color:#9ca3af;font-size:13px;margin:0;">חברים שהוסרו: ${escapeHtml(memberNames)}</p>` : ''}`,
       '#ef4444',
     ))
   } catch (e) {
@@ -79,3 +89,5 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     res.status(500).send(html('שגיאה', '<h1>שגיאת שרת</h1><p style="color:#6b7280">אנא נסה שוב.</p>'))
   }
 }
+
+export default withLogging(handler)
