@@ -27,6 +27,7 @@ beforeEach(async () => {
   Object.assign((await import('@/lib/prisma')).default, prismaMock)
   access.mockResolvedValue(true)
   prismaMock.wallet.upsert.mockResolvedValue(wallet)
+  prismaMock.wallet.update.mockResolvedValue(wallet)
   prismaMock.wallet.findUnique.mockResolvedValue(wallet)
 })
 
@@ -61,7 +62,7 @@ describe('POST /api/wallet/convert with Robux', () => {
     const { status, data } = await convert({ points: 300, currency: 'ROBUX' })
     expect(status).toBe(200)
     expect(data).toMatchObject({ pointsUsed: 300, robuxAdded: 60, nisAdded: 0, robuxBalance: 60, balance: 5 })
-    expect(prismaMock.wallet.upsert.mock.calls[0][0].update).toEqual({ robuxBalance: { increment: 60 } })
+    expect(prismaMock.wallet.update.mock.calls[0][0].data).toEqual({ robuxBalance: { increment: 60 } })
     expect(prismaMock.walletTransaction.create.mock.calls[0][0].data).toMatchObject({
       amount: 60, currency: 'ROBUX', type: 'POINTS_CONVERSION', pointsUsed: 300,
     })
@@ -71,7 +72,7 @@ describe('POST /api/wallet/convert with Robux', () => {
     setup()
     const { data } = await convert({ points: 300 })
     expect(data).toMatchObject({ nisAdded: 3, robuxAdded: 0 })
-    expect(prismaMock.wallet.upsert.mock.calls[0][0].update).toEqual({ balance: { increment: 3 } })
+    expect(prismaMock.wallet.update.mock.calls[0][0].data).toEqual({ balance: { increment: 3 } })
   })
 
   it('counts points already spent in either currency', async () => {
@@ -80,7 +81,7 @@ describe('POST /api/wallet/convert with Robux', () => {
     expect(status).toBe(400)
     expect(data.availablePoints).toBe(200)
     expect(prismaMock.walletTransaction.aggregate.mock.calls[0][0].where).not.toHaveProperty('currency')
-    expect(prismaMock.wallet.upsert).not.toHaveBeenCalled()
+    expect(prismaMock.wallet.update).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -93,7 +94,7 @@ describe('POST /api/wallet/convert with Robux', () => {
     const { status, data } = await convert(body)
     expect(status).toBe(400)
     expect(data.error).toMatch(error)
-    expect(prismaMock.wallet.upsert).not.toHaveBeenCalled()
+    expect(prismaMock.wallet.update).not.toHaveBeenCalled()
   })
 })
 
