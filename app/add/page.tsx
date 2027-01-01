@@ -32,10 +32,6 @@ export default function QuickCompletePage(){
   const [loading, setLoading] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
 
-  useEffect(() => {
-    loadCategories()
-  }, [])
-
   async function loadCategories() {
     try {
       const res = await fetch('/api/categories')
@@ -49,6 +45,10 @@ export default function QuickCompletePage(){
       console.error('Failed to load categories:', err)
     }
   }
+
+  useEffect(() => {
+    loadCategories()
+  }, [])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()

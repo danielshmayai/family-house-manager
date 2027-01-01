@@ -1,7 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next'
 import prisma from '../../../lib/prisma'
 import bcrypt from 'bcryptjs'
-import { v4 as uuidv4 } from 'uuid'
+import { randomUUID } from 'crypto'
 import { rateLimit } from '../../../lib/rateLimit'
 import { seedHouseholdDefaults } from '../../../lib/defaultActivities'
 import { sendApprovalRequestEmail } from '../../../lib/email'
@@ -29,7 +29,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse){
 
       // Allow re-applying if the user deleted their household and wants to create a new one
       if (!exists.householdId && exists.approvalStatus !== 'PENDING') {
-        const approvalToken = uuidv4()
+        const approvalToken = randomUUID()
         const resolvedFamilyName = (familyName && familyName.trim()) ? familyName.trim() : `${(exists.name || name).trim()}'s Family`
         await prisma.user.update({
           where: { id: exists.id },
@@ -90,7 +90,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse){
     }
 
     // --- Path B: Create a new family — requires product-admin approval ---
-    const approvalToken = uuidv4()
+    const approvalToken = randomUUID()
     const resolvedFamilyName = (familyName && familyName.trim()) ? familyName.trim() : `${name.trim()}'s Family`
 
     const user = await prisma.user.create({

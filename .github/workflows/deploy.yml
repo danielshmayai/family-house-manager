@@ -1,19 +1,43 @@
-name: Deploy to Fly.io
+name: Test and deploy
 
 on:
   push:
     branches: [master]
+  pull_request:
 
 jobs:
+  test:
+    name: Lint, types, tests, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+        env:
+          DATABASE_URL: file:./ci.db
+      - run: npm run typecheck
+      - name: Schema matches migrations
+        run: npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url file:./shadow.db --exit-code
+        env:
+          DATABASE_URL: file:./ci.db
+      - name: No critical vulnerabilities in what ships
+        run: npm audit --omit=dev --audit-level=critical
+
   deploy:
-    name: Deploy app
+    name: Deploy to Fly.io
+    needs: test
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     concurrency: deploy-group
     steps:
       - uses: actions/checkout@v4
-
       - uses: superfly/flyctl-actions/setup-flyctl@master
-
       - run: flyctl deploy --remote-only
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}

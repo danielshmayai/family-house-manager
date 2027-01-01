@@ -109,3 +109,16 @@ See [tests/README.md](tests/README.md) for manual testing instructions and troub
 After seeding, you can log in with:
 - Email: `admin@demo.com`
 - Password: `password`
+
+## Production
+
+Every push to `master` runs lint, types, tests and a build, and deploys to Fly.io only if they pass.
+
+**Off-site backup.** The database lives on one Fly volume. Create a bucket once to back it up continuously
+with [Litestream](https://litestream.io) (the command sets the bucket name and keys as app secrets and restarts the app):
+
+```bash
+fly storage create -a family-house-manager
+```
+
+On an empty volume, `start.sh` restores the latest backup before starting. An existing database is never overwritten.

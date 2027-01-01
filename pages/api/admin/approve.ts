@@ -11,7 +11,7 @@
  * 7. Returns an HTML confirmation page
  */
 import { NextApiRequest, NextApiResponse } from 'next'
-import { v4 as uuidv4 } from 'uuid'
+import { randomUUID } from 'crypto'
 import prisma from '../../../lib/prisma'
 import { escapeHtml } from '../../../lib/escapeHtml'
 import { withLogging } from '../../../lib/withLogging'
@@ -79,7 +79,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
 
   try {
     // Create household
-    const revokeToken = uuidv4()
+    const revokeToken = randomUUID()
     const hh = await prisma.household.create({
       data: { name: resolvedFamilyName, revokeToken },
     })

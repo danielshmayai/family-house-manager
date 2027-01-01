@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 
-export function middleware(req: NextRequest) {
+export function proxy(req: NextRequest) {
   const { method, nextUrl } = req
   const path = nextUrl.pathname // never log the query string: it can carry one-time tokens
 

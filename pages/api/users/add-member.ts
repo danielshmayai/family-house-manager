@@ -1,6 +1,6 @@
 import { NextApiRequest, NextApiResponse } from 'next'
 import prisma from '../../../lib/prisma'
-import { v4 as uuidv4 } from 'uuid'
+import { randomUUID } from 'crypto'
 import { getSessionUser } from '../../../lib/apiAuth'
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -25,7 +25,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const exists = await prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } })
     if (exists) return res.status(400).json({ error: 'An account with this email already exists' })
 
-    const setupToken = uuidv4()
+    const setupToken = randomUUID()
     const user = await prisma.user.create({
       data: {
         name: name.trim(),

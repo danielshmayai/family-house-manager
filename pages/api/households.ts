@@ -1,6 +1,6 @@
 import { NextApiRequest, NextApiResponse } from 'next'
 import prisma from '../../lib/prisma'
-import { v4 as uuidv4 } from 'uuid'
+import { randomUUID } from 'crypto'
 import { HouseholdUser, requireManager, withHousehold } from '../../lib/withAuth'
 import { rateLimit } from '../../lib/rateLimit'
 import { sendApprovalRequestEmail } from '../../lib/email'
@@ -25,7 +25,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse, sessionUser: H
       await prisma.household.delete({ where: { id: householdId } })
 
       // Give the admin a new approvalToken so they can re-request a family via the register flow
-      const approvalToken = uuidv4()
+      const approvalToken = randomUUID()
       const adminUser = await prisma.user.update({
         where: { id: sessionUser.id },
         data: { approvalToken, role: 'ADMIN' },
@@ -53,7 +53,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse, sessionUser: H
       const invite = await prisma.invite.create({
         data: {
           householdId: sessionUser.householdId,
-          code: uuidv4().substring(0, 8).toUpperCase(),
+          code: randomUUID().substring(0, 8).toUpperCase(),
           createdById: sessionUser.id,
           expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) // 7 days
         }

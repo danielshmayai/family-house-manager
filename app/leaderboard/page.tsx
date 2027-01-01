@@ -21,10 +21,6 @@ export default function Leaderboard() {
   const [range, setRange] = useState<'daily' | 'weekly' | 'monthly' | 'all-time'>('weekly')
   const [loading, setLoading] = useState(true)
 
-  useEffect(() => {
-    loadLeaderboard()
-  }, [range, session])
-
   async function loadLeaderboard() {
     setLoading(true)
     try {
@@ -38,6 +34,10 @@ export default function Leaderboard() {
       setLoading(false)
     }
   }
+
+  useEffect(() => {
+    loadLeaderboard()
+  }, [range, session])
 
   const medals = ['🥇', '🥈', '🥉']
   const podiumColors = [

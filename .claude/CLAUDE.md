@@ -2,7 +2,7 @@
 
 ## Project Overview
 Mobile-first family task management app with gamification (points, streaks, achievements).
-Frontend: React 19 + Next.js 15 (App Router) + Tailwind CSS | Backend: Next.js API routes
+Frontend: React 19 + Next.js 16 (App Router) + Tailwind CSS | Backend: Next.js API routes
 Database: SQLite (Prisma ORM) | Auth: NextAuth (JWT) | Deploy: Fly.io + Docker
 
 ## Key Commands
