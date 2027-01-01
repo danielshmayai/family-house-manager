@@ -1,0 +1,5 @@
+# Continuous off-site backup. start.sh uses this only when a bucket is configured.
+dbs:
+  - path: /data/family.db
+    replica:
+      url: ${LITESTREAM_REPLICA_URL}

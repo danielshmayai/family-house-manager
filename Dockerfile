@@ -1,4 +1,4 @@
-FROM node:20-alpine AS base
+FROM node:24-alpine AS base
 RUN apk add --no-cache openssl
 
 # Install dependencies only when needed
@@ -6,7 +6,7 @@ FROM base AS deps
 WORKDIR /app
 COPY package.json package-lock.json* ./
 COPY prisma ./prisma/
-RUN npm ci --legacy-peer-deps
+RUN npm ci
 
 # Build the application
 FROM base AS builder
@@ -15,8 +15,10 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npx prisma generate
+# `npm run build` also generates the Prisma client
 RUN npm run build
+# The runtime image needs the Prisma CLI for migrations, but no build or test tools
+RUN npm prune --omit=dev --ignore-scripts
 
 # Production image
 FROM base AS runner
@@ -41,6 +43,9 @@ RUN mkdir -p /data && chown nextjs:nodejs /data
 COPY --from=builder /app/scripts/migrate-data.js ./scripts/migrate-data.js
 COPY --from=builder /app/scripts/check_http.js ./scripts/check_http.js
 COPY --from=builder /app/data-migrations ./data-migrations
+
+COPY --from=litestream/litestream:0.5.22 /usr/local/bin/litestream /usr/local/bin/litestream
+COPY litestream.yml ./
 
 # Script to run migrations then start
 COPY --from=builder /app/start.sh ./start.sh

@@ -32,7 +32,7 @@ if %errorlevel% neq 0 (
 echo.
 
 echo [4/5] Seeding database with default categories and activities...
-call npx ts-node prisma/seed-modular.ts
+call npx tsx prisma/seed-modular.ts
 if %errorlevel% neq 0 (
     echo WARNING: Seeding failed - you may need to add data manually
 )

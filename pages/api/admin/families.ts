@@ -6,7 +6,7 @@
  * DELETE → { householdId } — revoke / delete a household
  */
 import { NextApiRequest, NextApiResponse } from 'next'
-import { v4 as uuidv4 } from 'uuid'
+import { randomUUID } from 'crypto'
 import { withProductAdmin } from '../../../lib/withAuth'
 import prisma from '../../../lib/prisma'
 import { PRODUCT_ADMIN_EMAIL } from '../../../lib/productAdmin'
@@ -63,8 +63,8 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       const resolvedLang = (lang === 'en' || lang === 'he') ? lang : 'he'
       const resolvedFamily = familyName.trim()
 
-      const revokeToken = uuidv4()
-      const setupToken = uuidv4()
+      const revokeToken = randomUUID()
+      const setupToken = randomUUID()
 
       const household = await prisma.household.create({
         data: { name: resolvedFamily, revokeToken },
@@ -101,7 +101,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     const resolvedFamily = (familyName?.trim()) || `${user.name || user.email}'s Family`
     const resolvedLang = (lang === 'en' || lang === 'he') ? lang : (user.language || 'he')
 
-    const revokeToken = uuidv4()
+    const revokeToken = randomUUID()
     const household = await prisma.household.create({
       data: { name: resolvedFamily, revokeToken },
     })

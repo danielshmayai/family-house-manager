@@ -13,6 +13,18 @@ log "Checking /data volume..."
 ls -la /data || log "WARNING: /data is empty or missing"
 df -h /data || true
 
+# Off-site backup: on once the app has a bucket (`fly storage create` sets BUCKET_NAME and the keys)
+if [ -z "$LITESTREAM_REPLICA_URL" ] && [ -n "$BUCKET_NAME" ]; then
+  export LITESTREAM_REPLICA_URL="s3://$BUCKET_NAME?endpoint=fly.storage.tigris.dev&region=auto"
+fi
+if [ -n "$LITESTREAM_REPLICA_URL" ]; then
+  # Only fills an empty volume; an existing database is never touched
+  log "Restoring database from backup if the volume is empty..."
+  litestream restore -config litestream.yml -if-db-not-exists -if-replica-exists /data/family.db
+else
+  log "WARNING: no backup bucket configured, the database exists only on this volume"
+fi
+
 # Remove the broken PostgreSQL migration record if it exists in the DB
 # (it was accidentally added and can never run on SQLite)
 log "Removing broken PostgreSQL migration record (if exists)..."
@@ -52,4 +64,7 @@ log "Data migrations complete"
 
 # Start the Next.js server
 log "Starting Next.js server on $HOSTNAME:$PORT..."
+if [ -n "$LITESTREAM_REPLICA_URL" ]; then
+  exec litestream replicate -config litestream.yml -exec "node server.js"
+fi
 exec node server.js
