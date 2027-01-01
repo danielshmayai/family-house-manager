@@ -12,6 +12,7 @@ import { LATEST_VERSION, WHATS_NEW_STORAGE_KEY } from '@/lib/changelog'
 import { Category, Activity, FamilyMember, EventItem } from '@/components/home/shared'
 import { CompleteActivityModal } from '@/components/home/CompleteActivityModal'
 import { ActivityDetailModal } from '@/components/home/ActivityDetailModal'
+import { ApprovalsCard } from '@/components/home/ApprovalsCard'
 import { ActivityList } from '@/components/home/ActivityList'
 import { CategoryGrid } from '@/components/home/CategoryGrid'
 import { ActingAsPicker } from '@/components/home/ActingAsPicker'
@@ -158,7 +159,9 @@ export default function HomePage() {
 
       await loadData()
       refreshNotifications()
-      showToastMessage(`+${activity.defaultPoints} ${t(lang, 'pointsUnit')}`, activity.icon || '⭐')
+      const recorded: EventItem = await res.json()
+      if (recorded.pendingPoints != null) showToastMessage(t(lang, 'waitingApproval'), '⏳')
+      else showToastMessage(`+${activity.defaultPoints} ${t(lang, 'pointsUnit')}`, activity.icon || '⭐')
     } catch (err: any) {
       alertDialog({ title: lang === 'he' ? 'שגיאה' : 'Error', message: err.message })
     } finally {
@@ -340,6 +343,8 @@ export default function HomePage() {
         )
       })()}
 
+      {status === 'authenticated' && householdId && isManager && <ApprovalsCard onHandled={loadData} />}
+
       {/* ─── Record-on-behalf selector (managers only) ─── */}
       {status === 'authenticated' && householdId && isManager && householdMembers.length > 1 && (
         <ActingAsPicker
@@ -401,7 +406,7 @@ export default function HomePage() {
                             {new Date(event.occurredAt).toLocaleTimeString(lang === 'he' ? 'he-IL' : 'en-US', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' })}
                           </div>
                         </div>
-                        <div style={{ fontWeight: '800', color: '#10B981', fontSize: '14px', flexShrink: 0 }}>+{event.points} ⭐</div>
+                        <div style={{ fontWeight: '800', color: '#10B981', fontSize: '14px', flexShrink: 0 }}>{event.pendingPoints != null ? `⏳ ${event.pendingPoints}` : `+${event.points}`} ⭐</div>
                         <button
                           onClick={() => revertEvent(event.id, event.activity?.name || t(lang, 'activityCompleted'), event.points)}
                           disabled={reverting === event.id}

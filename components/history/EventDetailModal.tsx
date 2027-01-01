@@ -52,7 +52,7 @@ export function EventDetailModal({ setDetailModal, detailModal, isHe, lang, canC
             <InfoPill icon="👤" label={isHe ? 'בוצע ע״י' : 'Done by'} value={detailModal.recordedBy.name || detailModal.recordedBy.email} />
             <InfoPill icon="📅" label={isHe ? 'תאריך' : 'Date'} value={formatDate(detailModal.occurredAt, lang)} />
             <InfoPill icon="🕐" label={isHe ? 'שעה' : 'Time'} value={formatTime(detailModal.occurredAt)} />
-            <InfoPill icon="⭐" label={isHe ? 'נקודות' : 'Points'} value={`+${detailModal.points}`} />
+            <InfoPill icon="⭐" label={isHe ? 'נקודות' : 'Points'} value={detailModal.pendingPoints != null ? `⏳ ${detailModal.pendingPoints}` : `+${detailModal.points}`} />
           </div>
 
           {detailModal.metadata && (() => {

@@ -33,6 +33,10 @@ model User {
   wallet          Wallet?
   walletRequests  WalletRequest[]
   notifications   Notification[]
+  pushSubscriptions PushSubscription[]
+  savingsGoals    SavingsGoal[]
+  prizeRedemptions PrizeRedemption[]
+  rotationTurns   ChoreRotationMember[]
 
   @@index([householdId])
 }
@@ -53,6 +57,9 @@ model Household {
   userTasks       UserTask[]
   walletRequests  WalletRequest[]
   images          StoredImage[]
+  prizes          Prize[]
+  prizeRedemptions PrizeRedemption[]
+  rotations       ChoreRotation[]
 }
 
 model Invite {
@@ -99,12 +106,14 @@ model Activity {
   archivedAt    DateTime?  // deleted by the family; kept so history and points survive
   requiresNote  Boolean    @default(false)
   requiresPhoto Boolean    @default(false)
+  requiresApproval Boolean @default(false) // a manager confirms before a member gets the points
   config        String?
   createdById   String
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
   events        Event[]
   userTasks     UserTask[]
+  rotations     ChoreRotation[]
 
   @@index([categoryId])
 }
@@ -136,10 +145,12 @@ model Event {
   activityId   String?
   activity     Activity? @relation(fields: [activityId], references: [id])
   points       Int       @default(0)
+  pendingPoints Int?     // waiting for a manager; `points` stays 0 until approved, so every total is right
   metadata     String?
 
   @@index([householdId, occurredAt])
   @@index([recordedById, activityId, occurredAt])
+  @@index([householdId, pendingPoints])
 }
 
 model UserTask {
@@ -153,6 +164,7 @@ model UserTask {
   householdId  String
   isCompleted  Boolean   @default(false)
   completedAt  DateTime?
+  rotationId   String?   // the ChoreRotation that created this task
   bonusEventId String?   // the all-tasks-done bonus this task counted towards
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
@@ -163,6 +175,7 @@ model UserTask {
   household    Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
 
   @@index([assignedToId, isCompleted])
+  @@index([rotationId])
   @@index([householdId])
 }
 
@@ -276,4 +289,102 @@ model StoredImage {
   createdAt   DateTime  @default(now())
 
   @@index([householdId])
+}
+
+// A phone or browser that gets push notifications. One row per device; signing in as someone else moves it.
+model PushSubscription {
+  id        String   @id @default(cuid())
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// The server's own push identity (VAPID), created on first use. Always a single row with id 1.
+model PushKey {
+  id         Int    @id
+  publicKey  String
+  privateKey String
+}
+
+// Something a member is saving for. Progress is their wallet balance against the target.
+model SavingsGoal {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String
+  targetAgorot Int
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Prize {
+  id          String            @id @default(cuid())
+  householdId String
+  household   Household         @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  name        String
+  icon        String            @default("🎁")
+  pointsCost  Int
+  archivedAt  DateTime?
+  createdAt   DateTime          @default(now())
+  redemptions PrizeRedemption[]
+
+  @@index([householdId])
+}
+
+// Points spent on a prize. The name and cost are copied, so later edits do not change what was paid.
+model PrizeRedemption {
+  id          String    @id @default(cuid())
+  prizeId     String
+  prize       Prize     @relation(fields: [prizeId], references: [id], onDelete: Cascade)
+  householdId String
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  prizeName   String
+  pointsCost  Int
+  status      String    @default("PENDING") // PENDING | FULFILLED | CANCELLED (points returned)
+  createdAt   DateTime  @default(now())
+  handledAt   DateTime?
+
+  @@index([householdId, status])
+  @@index([userId, status])
+}
+
+// A chore that moves to the next member every day or week
+model ChoreRotation {
+  id          String                @id @default(cuid())
+  householdId String
+  household   Household             @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  title       String
+  activityId  String?
+  activity    Activity?             @relation(fields: [activityId], references: [id], onDelete: SetNull)
+  points      Int                   @default(0) // ignored when linked to an activity
+  frequency   String                // DAILY | WEEKLY
+  weekDay     Int                   @default(7) // WEEKLY: 1=Mon…7=Sun
+  nextIndex   Int                   @default(0)
+  nextRunAt   DateTime
+  isActive    Boolean               @default(true)
+  createdById String
+  createdAt   DateTime              @default(now())
+  members     ChoreRotationMember[]
+
+  @@index([isActive, nextRunAt])
+  @@index([householdId])
+}
+
+model ChoreRotationMember {
+  rotationId String
+  rotation   ChoreRotation @relation(fields: [rotationId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  position   Int
+
+  @@id([rotationId, userId])
+  @@index([userId])
 }

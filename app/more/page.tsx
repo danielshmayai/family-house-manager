@@ -1,10 +1,13 @@
 "use client"
 import React from 'react'
-import { useSession, signOut } from 'next-auth/react'
+import { useSession } from 'next-auth/react'
 import { useRouter } from 'next/navigation'
 import { useLang } from '@/lib/language-context'
 import { t } from '@/lib/i18n'
 import PageHeader from '@/components/ui/PageHeader'
+import { PushRow } from '@/components/PushRow'
+import { HubRow } from '@/components/HubRow'
+import { signOutDevice } from '@/lib/pushClient'
 import Card from '@/components/ui/Card'
 import WelcomeModal from '@/components/WelcomeModal'
 import WhatsNewModal from '@/components/WhatsNewModal'
@@ -15,35 +18,6 @@ type HubLink = {
   icon: string
   label: string
   desc?: string
-}
-
-function HubRow({ icon, label, desc, onClick, trailing }: {
-  icon: string; label: string; desc?: string; onClick?: () => void; trailing?: React.ReactNode
-}) {
-  return (
-    <button
-      onClick={onClick}
-      style={{
-        display: 'flex', alignItems: 'center', gap: 14, width: '100%',
-        background: 'none', border: 'none', borderBottom: '1px solid var(--color-line)',
-        padding: '14px 4px', cursor: onClick ? 'pointer' : 'default', textAlign: 'start',
-        WebkitTapHighlightColor: 'transparent', fontFamily: 'inherit',
-      }}
-    >
-      <span style={{ fontSize: 22, flexShrink: 0 }} aria-hidden="true">{icon}</span>
-      <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: 'block', fontWeight: 700, fontSize: 'clamp(14px,3.8vw,15px)', color: 'var(--color-ink)' }}>
-          {label}
-        </span>
-        {desc && (
-          <span style={{ display: 'block', fontSize: 'clamp(11px,3vw,12.5px)', color: 'var(--color-muted)' }}>
-            {desc}
-          </span>
-        )}
-      </span>
-      {trailing ?? <span style={{ color: 'var(--color-muted)', fontSize: 18 }} aria-hidden="true">›</span>}
-    </button>
-  )
 }
 
 export default function MorePage() {
@@ -65,9 +39,11 @@ export default function MorePage() {
 
   const managementLinks: HubLink[] = [
     { path: '/users', icon: '👥', label: t(lang, 'navFamily'), desc: t(lang, 'moreFamilyDesc') },
+    { path: '/prizes', icon: '🎁', label: lang === 'he' ? 'חנות פרסים' : 'Prize store', desc: lang === 'he' ? 'מממשים נקודות בפרסים' : 'Spend points on prizes' },
     ...(isManager ? [
       { path: '/history', icon: '📜', label: t(lang, 'navHistory'), desc: t(lang, 'moreHistoryDesc') },
       { path: '/admin', icon: '⚙️', label: t(lang, 'navManage'), desc: t(lang, 'moreManageDesc') },
+      { path: '/rotations', icon: '🔄', label: lang === 'he' ? 'תורנות' : 'Chore rotation', desc: lang === 'he' ? 'מטלה שעוברת בין בני המשפחה' : 'A chore that passes between members' },
     ] : []),
     ...(isProductAdmin ? [
       { path: '/product-admin', icon: '🛡️', label: t(lang, 'moreProductAdmin') },
@@ -108,6 +84,7 @@ export default function MorePage() {
               </span>
             }
           />
+          <PushRow />
           <HubRow
             icon="❓"
             label={lang === 'he' ? 'עזרה ומדריך' : 'Help & Guide'}
@@ -121,7 +98,7 @@ export default function MorePage() {
           <HubRow
             icon="🚪"
             label={t(lang, 'signOut')}
-            onClick={async () => { await signOut({ redirect: false }); window.location.href = '/auth/login' }}
+            onClick={signOutDevice}
             trailing={<span aria-hidden="true" />}
           />
         </Card>

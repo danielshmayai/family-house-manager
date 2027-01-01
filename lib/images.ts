@@ -18,6 +18,25 @@ export async function storeImage<T>(tx: Prisma.TransactionClient, householdId: s
   return IMAGE_URL + image.id
 }
 
-export function imageIdFromUrl(url: unknown): string | null {
+function imageIdFromUrl(url: unknown): string | null {
   return typeof url === 'string' && url.startsWith(IMAGE_URL) ? url.slice(IMAGE_URL.length) : null
+}
+
+/** Event metadata as an object. Text that is not a JSON object is kept as a note. */
+export function parseMetadata(value: unknown): Record<string, unknown> | null {
+  if (!value) return null
+  if (typeof value === 'object') return { ...value }
+  try {
+    const parsed = JSON.parse(String(value))
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed
+  } catch { /* plain text */ }
+  return { note: String(value) }
+}
+
+export async function deleteEventPhoto(
+  tx: Prisma.TransactionClient,
+  event: { metadata: string | null; householdId: string },
+): Promise<void> {
+  const id = imageIdFromUrl(parseMetadata(event.metadata)?.photo)
+  if (id) await tx.storedImage.deleteMany({ where: { id, householdId: event.householdId } })
 }

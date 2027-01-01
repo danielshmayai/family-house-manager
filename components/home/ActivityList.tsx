@@ -74,6 +74,11 @@ export function ActivityList({ todayActivities, isActivityCompletedToday, comple
                     {parsedMeta?.photo ? '📷' : ''}{parsedMeta?.note ? ' 📝' : ''} {t(lang, 'viewDetails')}
                   </span>
                 )}
+                {completionEvent?.pendingPoints != null && (
+                  <span style={{ fontSize: '10px', background: '#FEF3C7', color: '#92400E', padding: '1px 6px', borderRadius: '8px', fontWeight: '700' }}>
+                    ⏳ {t(lang, 'waitingApproval')}
+                  </span>
+                )}
                 <span style={{ fontSize: '11px', color: '#9CA3AF' }}>{frequencyLabel(lang, activity.frequency)}</span>
               </div>
             </div>

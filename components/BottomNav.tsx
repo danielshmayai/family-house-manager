@@ -17,7 +17,7 @@ export default function BottomNav() {
   if (pathname && AUTH_PATHS.some(p => pathname.startsWith(p))) return null
 
   // Routes reached via the More hub — they light up the More tab
-  const MORE_PATHS = ['/more', '/users', '/history', '/admin', '/product-admin']
+  const MORE_PATHS = ['/more', '/users', '/history', '/admin', '/prizes', '/rotations', '/product-admin']
 
   const links = [
     { path: '/', icon: '🏠', labelKey: 'navHome' as const },

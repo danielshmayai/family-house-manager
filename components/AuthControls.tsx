@@ -1,6 +1,7 @@
 "use client"
 import React from 'react'
-import { useSession, signOut } from 'next-auth/react'
+import { useSession } from 'next-auth/react'
+import { signOutDevice } from '@/lib/pushClient'
 import Link from 'next/link'
 
 export default function AuthControls() {
@@ -15,7 +16,7 @@ export default function AuthControls() {
           {roleBadge} {user.name || user.email}
         </span>
         <button
-          onClick={async () => { await signOut({ redirect: false }); window.location.href = '/auth/login' }}
+          onClick={signOutDevice}
           style={{
             padding: '6px 14px', background: 'rgba(255,255,255,0.25)',
             border: '1px solid rgba(255,255,255,0.4)', borderRadius: '8px',

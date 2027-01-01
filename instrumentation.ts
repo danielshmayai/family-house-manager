@@ -4,11 +4,21 @@ const INTERVAL_MS = 10 * 60_000
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return
   const { processDuePayments } = await import('./lib/recurringPayments')
+  const { processDueRotations } = await import('./lib/rotations')
 
-  const run = () => processDuePayments()
-    .then(paid => { if (paid > 0) console.log(`[recurring] paid ${paid}`) })
-    .catch(error => console.error('[recurring] run failed:', error))
+  const run = async (name: string, job: () => Promise<number>) => {
+    try {
+      const count = await job()
+      if (count > 0) console.log(`[${name}] processed ${count}`)
+    } catch (error) {
+      console.error(`[${name}] run failed:`, error)
+    }
+  }
+  const runAll = async () => {
+    await run('recurring', () => processDuePayments())
+    await run('rotation', () => processDueRotations())
+  }
 
-  setInterval(run, INTERVAL_MS).unref()
-  void run()
+  setInterval(runAll, INTERVAL_MS).unref()
+  void runAll()
 }

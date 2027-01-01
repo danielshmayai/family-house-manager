@@ -14,6 +14,17 @@ export type ChangelogVersion = {
 
 export const CHANGELOG: ChangelogVersion[] = [
   {
+    version: '2.4.0',
+    date: '2027-01-01',
+    changes: [
+      { type: 'new', en: 'Parent approval ⏳ — choose activities whose points are given only after a parent approves, with the photo and note in front of them', he: 'אישור הורה ⏳ — בחרו פעילויות שהנקודות עליהן ניתנות רק אחרי שהורה מאשר, עם התמונה וההערה מול העיניים' },
+      { type: 'new', en: 'Prize store 🎁 — parents add family prizes and children spend points on them', he: 'חנות פרסים 🎁 — ההורים מוסיפים פרסים משפחתיים והילדים מממשים בהם נקודות' },
+      { type: 'new', en: 'Savings goals 🎯 — see in the wallet how much is left until the thing you want', he: 'יעדי חיסכון 🎯 — רואים בארנק כמה עוד חסר למה שרוצים' },
+      { type: 'new', en: 'Chore rotation 🔄 — a chore that passes to the next person every day or week by itself', he: 'תורנות 🔄 — מטלה שעוברת לבד לבא בתור כל יום או כל שבוע' },
+      { type: 'new', en: 'Notifications on your phone 🔔 — turn them on under More, and get them even when the app is closed', he: 'התראות לטלפון 🔔 — מפעילים בלשונית "עוד" ומקבלים גם כשהאפליקציה סגורה' },
+    ],
+  },
+  {
     version: '2.3.0',
     date: '2027-01-01',
     changes: [

@@ -187,7 +187,8 @@ export default function Admin() {
       position: 0,
       isActive: true,
       requiresNote: false,
-      requiresPhoto: false
+      requiresPhoto: false,
+      requiresApproval: false
     })
     setShowActivityModal(true)
   }

@@ -4,6 +4,7 @@ import prisma from '../../lib/prisma'
 import { getSessionUser, verifyHouseholdAccess, isManager } from '../../lib/apiAuth'
 import { rateLimit } from '../../lib/rateLimit'
 import { balanceNis, toAgorot, walletView } from '../../lib/money'
+import { spendablePoints, spendablePointsOf } from '../../lib/points'
 import { withLogging } from '../../lib/withLogging'
 import { notifyOnBehalf } from '../../lib/notify'
 import { isWalletCurrency } from '../../lib/robux'
@@ -26,7 +27,7 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       }
       if (!sessionUser.householdId) return res.status(400).json({ error: 'No household' })
 
-      const [transactions, memberWallets, earnedByUser, convertedByUser] = await Promise.all([
+      const [transactions, memberWallets] = await Promise.all([
         prisma.walletTransaction.findMany({
           where: { wallet: { user: { householdId: sessionUser.householdId } } },
           orderBy: { createdAt: 'desc' },
@@ -38,25 +39,13 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
         prisma.wallet.findMany({
           where: { user: { householdId: sessionUser.householdId } },
           include: { user: { select: { id: true, name: true } } }
-        }),
-        prisma.event.groupBy({
-          by: ['recordedById'],
-          where: { householdId: sessionUser.householdId },
-          _sum: { points: true }
-        }),
-        prisma.walletTransaction.groupBy({
-          by: ['createdById'],
-          where: { type: 'POINTS_CONVERSION', wallet: { user: { householdId: sessionUser.householdId } } },
-          _sum: { pointsUsed: true }
         })
       ])
 
-      const earnedMap = Object.fromEntries(earnedByUser.map((r: { recordedById: string; _sum: { points: number | null } }) => [r.recordedById, r._sum.points ?? 0]))
-      const convertedMap = Object.fromEntries(convertedByUser.map((r: { createdById: string; _sum: { pointsUsed: number | null } }) => [r.createdById, r._sum.pointsUsed ?? 0]))
-
+      const points = await spendablePoints(prisma, sessionUser.householdId, memberWallets.map(mw => mw.user.id))
       const memberWalletsWithPoints = memberWallets.map(mw => ({
         ...walletView(mw),
-        availablePoints: Math.max(0, (earnedMap[mw.user.id] ?? 0) - (convertedMap[mw.user.id] ?? 0))
+        availablePoints: Math.max(0, points.get(mw.user.id) ?? 0)
       }))
 
       return res.json({ transactions, memberWallets: memberWalletsWithPoints })
@@ -87,19 +76,9 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       }
     })
 
-    // Compute available points: total earned − already converted
-    const [earnedResult, convertedResult] = await Promise.all([
-      prisma.event.aggregate({
-        where: { recordedById: targetUserId, householdId: targetUser.householdId },
-        _sum: { points: true }
-      }),
-      prisma.walletTransaction.aggregate({
-        where: { type: 'POINTS_CONVERSION', createdById: targetUserId, wallet: { userId: targetUserId } },
-        _sum: { pointsUsed: true }
-      })
-    ])
-
-    const availablePoints = (earnedResult._sum.points ?? 0) - (convertedResult._sum.pointsUsed ?? 0)
+    const availablePoints = targetUser.householdId
+      ? await spendablePointsOf(prisma, targetUser.householdId, targetUserId)
+      : 0
 
     return res.json({ ...walletView(wallet), availablePoints: Math.max(0, availablePoints) })
   }

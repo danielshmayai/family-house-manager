@@ -5,6 +5,7 @@ export type EventItem = {
   eventType: string
   occurredAt: string
   points: number
+  pendingPoints?: number | null
   metadata: string | null
   recordedBy: { id: string; name: string | null; email: string }
   activity: {

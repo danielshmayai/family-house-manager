@@ -99,7 +99,7 @@ export function HistoryTimeline({ grouped, expandedDay, setExpandedDay, isHe, se
                       fontSize: 'clamp(13px, 3vw, 15px)', fontWeight: '800',
                       color: '#667eea', flexShrink: 0,
                     }}>
-                      +{ev.points}
+                      {ev.pendingPoints != null ? `⏳ ${ev.pendingPoints}` : `+${ev.points}`}
                     </div>
 
                     {/* Metadata indicator */}
