@@ -67,12 +67,10 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
   // The availability check and the writes share one transaction so that parallel
   // requests cannot spend the same points twice.
   const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-    // Write first: this takes SQLite's write lock up front, so parallel requests queue here.
-    // Starting with a read would make them deadlock when each tries to upgrade to a write.
     await tx.wallet.upsert({
       where: { userId: sessionUser.id },
       create: { userId: sessionUser.id },
-      update: { updatedAt: new Date() },
+      update: {},
     })
 
     const earned = await tx.event.aggregate({

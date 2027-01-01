@@ -1,10 +1,14 @@
 import { NextApiRequest, NextApiResponse } from 'next'
+import type { Prisma } from '@prisma/client'
 import prisma from '../../lib/prisma'
 import { getSessionUser, verifyHouseholdAccess, isManager } from '../../lib/apiAuth'
 import { rateLimit } from '../../lib/rateLimit'
 import { withLogging } from '../../lib/withLogging'
 import { notifyOnBehalf } from '../../lib/notify'
 import { isWalletCurrency } from '../../lib/robux'
+
+// Far above any real allowance, and safely inside the 32-bit range of the Robux column
+const MAX_ADJUST_AMOUNT = 1_000_000
 
 async function handler(req: NextApiRequest, res: NextApiResponse) {
   const sessionUser = await getSessionUser(req, res)
@@ -117,8 +121,8 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       return res.status(400).json({ error: 'type must be CREDIT or DEBIT' })
     }
 
-    const parsedAmount = parseFloat(amount)
-    if (isNaN(parsedAmount) || parsedAmount <= 0) {
+    const parsedAmount = typeof amount === 'number' || typeof amount === 'string' ? Number(amount) : NaN
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
       return res.status(400).json({ error: 'amount must be a positive number' })
     }
     if (!isWalletCurrency(currency)) {
@@ -126,6 +130,12 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
     }
     if (currency === 'ROBUX' && !Number.isInteger(parsedAmount)) {
       return res.status(400).json({ error: 'Robux amount must be a whole number' })
+    }
+    if (parsedAmount > MAX_ADJUST_AMOUNT) {
+      return res.status(400).json({ error: `amount cannot exceed ${MAX_ADJUST_AMOUNT}` })
+    }
+    if (Number(parsedAmount.toFixed(2)) !== parsedAmount) {
+      return res.status(400).json({ error: 'amount can have at most 2 decimals' })
     }
 
     const targetUser = await prisma.user.findUnique({
@@ -139,23 +149,23 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
 
     const delta = type === 'CREDIT' ? parsedAmount : -parsedAmount
 
-    const wallet = await prisma.wallet.upsert({
-      where: { userId },
-      create: currency === 'ROBUX' ? { userId, robuxBalance: delta } : { userId, balance: delta },
-      update: currency === 'ROBUX' ? { robuxBalance: { increment: delta } } : { balance: { increment: delta } },
-    })
-
-    const finalWallet = await prisma.wallet.findUnique({ where: { userId } })
-
-    await prisma.walletTransaction.create({
-      data: {
-        walletId: finalWallet!.id,
-        amount: parsedAmount,
-        currency,
-        type,
-        description: description || null,
-        createdById: sessionUser.id
-      }
+    const wallet = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const updated = await tx.wallet.upsert({
+        where: { userId },
+        create: currency === 'ROBUX' ? { userId, robuxBalance: delta } : { userId, balance: delta },
+        update: currency === 'ROBUX' ? { robuxBalance: { increment: delta } } : { balance: { increment: delta } },
+      })
+      await tx.walletTransaction.create({
+        data: {
+          walletId: updated.id,
+          amount: parsedAmount,
+          currency,
+          type,
+          description: description || null,
+          createdById: sessionUser.id
+        }
+      })
+      return updated
     })
 
     await notifyOnBehalf({
@@ -164,11 +174,11 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
       kind: type === 'CREDIT' ? 'WALLET_CREDIT' : 'WALLET_DEBIT',
       amount: parsedAmount,
       currency,
-      balance: currency === 'ROBUX' ? finalWallet!.robuxBalance : finalWallet!.balance,
+      balance: currency === 'ROBUX' ? wallet.robuxBalance : wallet.balance,
       description,
     })
 
-    return res.json({ success: true, balance: finalWallet!.balance, robuxBalance: finalWallet!.robuxBalance })
+    return res.json({ success: true, balance: wallet.balance, robuxBalance: wallet.robuxBalance })
   }
 
   return res.status(405).json({ error: 'Method not allowed' })

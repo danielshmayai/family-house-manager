@@ -115,7 +115,7 @@ describe('/api/household/wallet-rate robuxPerNis', () => {
     session.mockResolvedValue(MEMBER)
     expect((await rate('PUT', { pointToNisRate: 0.01, robuxPerNis: 25 })).status).toBe(403)
   })
-  it.each([-1, '', null, 'abc'])('rejects %j', async value => {
+  it.each([-1, '', null, 'abc', 'Infinity', 10_001])('rejects %j', async value => {
     session.mockResolvedValue(MANAGER)
     expect((await rate('PUT', { pointToNisRate: 0.01, robuxPerNis: value })).status).toBe(400)
     expect(prismaMock.household.update).not.toHaveBeenCalled()

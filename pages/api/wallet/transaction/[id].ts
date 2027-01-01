@@ -32,15 +32,24 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
   const reversal = tx.type === 'DEBIT' ? tx.amount : -tx.amount
   const isRobux = tx.currency === 'ROBUX'
 
-  const [updatedWallet] = await prisma.$transaction([
-    prisma.wallet.update({
-      where: { id: tx.walletId },
-      data: isRobux
-        ? { robuxBalance: { increment: reversal } }
-        : { balance: { increment: reversal } },
-    }),
-    prisma.walletTransaction.delete({ where: { id: tx.id } }),
-  ])
+  let updatedWallet
+  try {
+    [updatedWallet] = await prisma.$transaction([
+      prisma.wallet.update({
+        where: { id: tx.walletId },
+        data: isRobux
+          ? { robuxBalance: { increment: reversal } }
+          : { balance: { increment: reversal } },
+      }),
+      prisma.walletTransaction.delete({ where: { id: tx.id } }),
+    ])
+  } catch (err) {
+    // A parallel cancel already deleted the row; the transaction rolled back, so the balance moved only once
+    if ((err as { code?: string }).code === 'P2025') {
+      return res.status(404).json({ error: 'Transaction not found' })
+    }
+    throw err
+  }
 
   await notifyOnBehalf({
     actor: sessionUser,

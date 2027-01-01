@@ -1,6 +1,7 @@
 export type WalletCurrency = 'NIS' | 'ROBUX'
 
 export const DEFAULT_ROBUX_PER_NIS = 20
+export const MAX_ROBUX_PER_NIS = 10_000
 
 export function isWalletCurrency(value: unknown): value is WalletCurrency {
   return value === 'NIS' || value === 'ROBUX'

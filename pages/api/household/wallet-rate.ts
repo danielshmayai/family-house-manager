@@ -3,7 +3,7 @@ import prisma from '../../../lib/prisma'
 import { getSessionUser, verifyHouseholdAccess, isManager } from '../../../lib/apiAuth'
 import { rateLimit } from '../../../lib/rateLimit'
 import { withLogging } from '../../../lib/withLogging'
-import { DEFAULT_ROBUX_PER_NIS } from '../../../lib/robux'
+import { DEFAULT_ROBUX_PER_NIS, MAX_ROBUX_PER_NIS } from '../../../lib/robux'
 
 async function handler(req: NextApiRequest, res: NextApiResponse) {
   const sessionUser = await getSessionUser(req, res)
@@ -56,8 +56,8 @@ async function handler(req: NextApiRequest, res: NextApiResponse) {
 
     if (robuxPerNis !== undefined) {
       const robuxRate = Number(robuxPerNis)
-      if (robuxPerNis === null || robuxPerNis === '' || !Number.isFinite(robuxRate) || robuxRate < 0) {
-        return res.status(400).json({ error: 'robuxPerNis must be a non-negative number' })
+      if (robuxPerNis === null || robuxPerNis === '' || !Number.isFinite(robuxRate) || robuxRate < 0 || robuxRate > MAX_ROBUX_PER_NIS) {
+        return res.status(400).json({ error: `robuxPerNis must be between 0 and ${MAX_ROBUX_PER_NIS}` })
       }
       updateData.robuxPerNis = robuxRate
     }
